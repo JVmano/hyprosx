@@ -424,4 +424,4 @@ Window groups and tabs, the scrolling layout, trackpad gestures, the socket 2 ev
 
 ## 24. Roadmap (after v1)
 
-- Ghostty tab finder: a Spotlight-style search panel, opened by a keybind, that lists the open Ghostty tabs by title across windows and workspaces. Typing filters the list, and Return focuses the chosen tab and switches to its workspace. How to read and select Ghostty tabs from outside the app is not verified yet; check that before design.
+- Ghostty tab finder: a Spotlight-style search panel, opened by Cmd+K, that lists the open Ghostty tabs by title across windows and workspaces. Typing filters the list, and Return focuses the chosen tab and switches to its workspace. How to read and select Ghostty tabs from outside the app is not verified yet; check that before design.
