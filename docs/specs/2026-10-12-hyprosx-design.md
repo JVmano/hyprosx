@@ -421,3 +421,7 @@ Each milestone ends with green tests and a build the owner can run.
 ## 23. Not in v1
 
 Window groups and tabs, the scrolling layout, trackpad gestures, the socket 2 event stream, Lua config, plugins, snapshot effects (fade, pop-in from Screen Recording, close animation), blur, shadows, opacity and rounding of other apps' windows, `pass`, `sendshortcut`, `catchall`, per-device input, tags.
+
+## 24. Roadmap (after v1)
+
+- Ghostty tab finder: a Spotlight-style search panel, opened by a keybind, that lists the open Ghostty tabs by title across windows and workspaces. Typing filters the list, and Return focuses the chosen tab and switches to its workspace. How to read and select Ghostty tabs from outside the app is not verified yet; check that before design.
