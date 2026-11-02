@@ -23,6 +23,11 @@ enum AX {
         return _AXUIElementGetWindow(e, &id) == .success && id != 0 ? id : nil
     }
 
+    static func notAnswering(_ e: AXUIElement) -> Bool {
+        var v: AnyObject?
+        return AXUIElementCopyAttributeValue(e, kAXRoleAttribute as CFString, &v) == .cannotComplete
+    }
+
     static func value(_ e: AXUIElement, _ attribute: String) -> AnyObject? {
         var v: AnyObject?
         return AXUIElementCopyAttributeValue(e, attribute as CFString, &v) == .success ? v : nil

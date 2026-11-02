@@ -45,6 +45,8 @@ final class AXAppThread {
     private var suppressUntil: [WindowID: UInt64] = [:]
     private let lock = NSLock()
     private var jobs: [WindowID: FrameJob] = [:]
+    private var unansweredJobs: [WindowID: FrameJob] = [:]
+    private var retryArmed = false
     private var draining = false
     private var latency = 0.0
     private var calls = 0
@@ -194,13 +196,40 @@ final class AXAppThread {
                 guard let id = AX.windowID(e) else { continue }
                 if windows[id] == nil { register(e, id: id) }
             }
+        } else if AX.notAnswering(app) {
+            pruneClosed()
+            retryWhileNotAnswering()
+            return
         }
         pruneClosed()
         reportFocused()
     }
 
     private func pruneClosed() {
-        for (id, e) in Array(windows) where AX.windowID(e) == nil || !AX.windowExists(id) { forget(id) }
+        for id in Array(windows.keys) where !AX.windowExists(id) { forget(id) }
+    }
+
+    private func retryWhileNotAnswering() {
+        guard !retryArmed else { return }
+        retryArmed = true
+        let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 5, 0, 0, 0) { [weak self] _ in
+            guard let self else { return }
+            self.retryArmed = false
+            self.scan()
+            if !self.retryArmed { self.resendUnanswered() }
+        }
+        CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .defaultMode)
+    }
+
+    private func resendUnanswered() {
+        let pending = unansweredJobs
+        unansweredJobs = [:]
+        lock.lock()
+        for (id, job) in pending where jobs[id] == nil { jobs[id] = job }
+        let schedule = !draining && !jobs.isEmpty
+        if schedule { draining = true }
+        lock.unlock()
+        if schedule { scheduleDrain() }
     }
 
     private func register(_ e: AXUIElement, id: WindowID) {
@@ -349,6 +378,8 @@ final class AXAppThread {
             latency = calls == 1 ? ms : latency * 0.8 + ms * 0.2
             lock.unlock()
             if result == .invalidUIElement { forget(id) }
+            unansweredJobs[id] = result == .cannotComplete ? job : nil
+            if result == .cannotComplete { retryWhileNotAnswering() }
         }
         if eui { AX.setBool(app, "AXEnhancedUserInterface", true) }
         let until = DispatchTime.now().uptimeNanoseconds + 150_000_000
