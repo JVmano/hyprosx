@@ -216,6 +216,8 @@ Supported, with Hyprland 0.54 parameters (`hyprland-config-reference.md`):
 
 `exact` sizes and positions in `resizeactive`, `moveactive`, `resizewindowpixel` and `movewindowpixel` are relative to the work area (visible frame minus `gaps_out`), because macOS has a menu bar and Dock. Percentages use the same base.
 
+A relative `resizeactive` or `resizewindowpixel` on a tiled window always grows it for a positive value and shrinks it for a negative value, also on a window at the right or bottom edge of the work area. Hyprland moves the free edge instead, so the same bind shrinks the rightmost window there. A tiled resize (key, edge drag or mouse bind) never makes another tile narrower or shorter than 100 pt: HyprOSX rejects that step.
+
 Accepted with an error reply ("not supported on macOS"): group dispatchers, `pass`, `sendshortcut`, `sendkeystate`, `global`, `event`, `dpms`, `forceidle`, `toggleswallow`, `tagwindow`. `forcerendererreload` is a no-op.
 
 Signals go to the window's app pid. `killactive` presses the close button; `forcekillactive` sends SIGKILL to the app.

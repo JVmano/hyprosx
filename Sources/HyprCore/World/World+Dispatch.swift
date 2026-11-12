@@ -315,13 +315,36 @@ extension World {
             resizeAmongPlacements(id, in: &ws, placements: placements, size: size, current: current)
         } else {
             let delta = Point(x: size.width - current.width, y: size.height - current.height)
-            let ctx = layoutContext(ws)
-            ws.layout.update { $0.resize(id, by: delta, corner: .none, ctx) }
+            resizeTiles(&ws, id, by: delta, corner: .none)
             workspaces[ws.id] = ws
         }
         refresh([ws.id])
         emit(.saveState)
         return nil
+    }
+
+    @discardableResult
+    func resizeTiles(_ ws: inout Workspace, _ id: WindowID, by delta: Point, corner: Corner) -> Bool {
+        let before = idealBoxes(ws)
+        let old = ws.layout
+        let ctx = layoutContext(ws)
+        ws.layout.update { $0.resize(id, by: delta, corner: corner, ctx) }
+        if corner == .none, let was = before[id], let now = idealBoxes(ws)[id] {
+            let flipX = delta.x > 0 ? now.width <= was.width : delta.x < 0 && now.width >= was.width
+            let flipY = delta.y > 0 ? now.height <= was.height : delta.y < 0 && now.height >= was.height
+            if flipX || flipY {
+                ws.layout = old
+                let step = Point(x: flipX ? -delta.x : delta.x, y: flipY ? -delta.y : delta.y)
+                ws.layout.update { $0.resize(id, by: step, corner: .none, ctx) }
+            }
+        }
+        let floor = PlacementResize.minimumSize
+        let squeezed = idealBoxes(ws).contains { key, box in
+            guard let was = before[key] else { return false }
+            return (box.width < floor && box.width < was.width) || (box.height < floor && box.height < was.height)
+        }
+        if squeezed { ws.layout = old }
+        return !squeezed
     }
 
     func move(_ id: WindowID, _ p: ResizeParam, name: String) -> String? {

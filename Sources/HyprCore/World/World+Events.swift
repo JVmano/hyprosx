@@ -122,8 +122,10 @@ extension World {
         let corner: Corner = topMoved ? (leftMoved ? .topLeft : .topRight) : (leftMoved ? .bottomLeft : .bottomRight)
         let delta = Point(x: leftMoved ? frame.minX - applied.minX : (rightMoved ? frame.maxX - applied.maxX : 0),
                           y: topMoved ? frame.minY - applied.minY : (bottomMoved ? frame.maxY - applied.maxY : 0))
-        let ctx = layoutContext(ws)
-        ws.layout.update { $0.resize(id, by: delta, corner: corner, ctx) }
+        guard resizeTiles(&ws, id, by: delta, corner: corner) else {
+            refresh([ws.id], reason: .manualResize)
+            return
+        }
         workspaces[ws.id] = ws
         windows[id]?.appliedFrame = frame
         refresh([ws.id], reason: .manualResize, skip: id)

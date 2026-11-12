@@ -91,7 +91,7 @@ func ok(_ r: CommandResult) -> Bool { !r.isError }
         _ = w.handle(.windowAppeared(snap(1)))
         _ = w.handle(.windowAppeared(snap(2, pid: 200)))
         let resized = w.run(.resizeActive(.relative(.pixels(-100), .pixels(0)))).effects
-        #expect(frames(resized)[1] == Rect(x: 0, y: 32, width: 656, height: 950))
+        #expect(frames(resized)[1] == Rect(x: 0, y: 32, width: 856, height: 950))
         _ = w.run(.floating(.set, .active))
         _ = w.run(.resizeActive(.exact(.percent(33), .percent(100))))
         let placed = w.run(.moveActive(.exact(.percent(0), .percent(0)))).effects

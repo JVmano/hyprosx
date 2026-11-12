@@ -53,8 +53,7 @@ extension World {
             windows[drag.id]?.floatingFrame = World.resizedFloating(drag.startFrame, by: total, corner: drag.corner)
             refresh([ws.id], reason: .manualResize)
         case (.resize, false):
-            let ctx = layoutContext(ws)
-            ws.layout.update { $0.resize(drag.id, by: step, corner: drag.corner, ctx) }
+            resizeTiles(&ws, drag.id, by: step, corner: drag.corner)
             workspaces[ws.id] = ws
             refresh([ws.id], reason: .manualResize)
         }
