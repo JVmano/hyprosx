@@ -182,7 +182,7 @@ HyprOSX adds a `macos` category:
 |---|---|---|---|
 | `unhide_hidden_apps` | bool | false | unhide apps hidden with Cmd+H at once |
 | `hide_parked_apps` | bool | true | hide apps whose windows are all parked (section 4.4) |
-| `animations_on_low_power` | bool | false | keep animations in Low Power Mode |
+| `animations_on_low_power` | bool | false | keep animations in Low Power Mode, under memory pressure and at serious or critical heat |
 | `respect_reduce_motion` | bool | true | turn off motion when macOS Reduce Motion is on |
 | `live_resize_max_latency` | float | 6 | ms; apps with a lower average AX write time get live resize (section 11.3) |
 | `border_radius` | int | -1 | border ring radius; -1 reads the real window radius |
@@ -241,7 +241,7 @@ Selectors: id, `name:`, `special:`, and the filters `r[A-B]`, `s[bool]`, `n[...]
 
 - `bezier` curves are baked to 255 points and evaluated as Hyprland does; `default` is (0, 0.75, 0.15, 1) and `linear` is built in.
 - The animation tree, all-or-nothing inheritance, and speed in deciseconds follow Hyprland (`hyprland-algorithms.md` section 4).
-- Motion is instant when `animations:enabled` is false, when the leaf is off, when a window has `no_anim`, in Low Power Mode (unless `macos:animations_on_low_power`), or when Reduce Motion is on (unless `macos:respect_reduce_motion` is false). In the last two cases border color fades still run.
+- Motion is instant when `animations:enabled` is false, when the leaf is off, when a window has `no_anim`, in Low Power Mode, under memory pressure or at serious or critical heat (unless `macos:animations_on_low_power`), or when Reduce Motion is on (unless `macos:respect_reduce_motion` is false). In the last two cases border color fades still run.
 
 ### 11.2 Engine
 

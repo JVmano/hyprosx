@@ -34,9 +34,20 @@ final class MotionEngine: NSObject {
         quietUntil[id] = CACurrentMediaTime() + Self.quietSeconds
     }
 
+    private static var memoryPressure = false
+    private static let pressureSource: DispatchSourceMemoryPressure = {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
+        source.setEventHandler { memoryPressure = !source.data.contains(.normal) }
+        source.resume()
+        return source
+    }()
+
     static var environment: MotionEnvironment {
-        MotionEnvironment(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
-                          reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        _ = pressureSource
+        let info = ProcessInfo.processInfo
+        let underPressure = memoryPressure || info.thermalState == .serious || info.thermalState == .critical
+        return MotionEnvironment(lowPower: info.isLowPowerModeEnabled || underPressure,
+                                 reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     func setFrames(_ changes: [FrameChange]) {
