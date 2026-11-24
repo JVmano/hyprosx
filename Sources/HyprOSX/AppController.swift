@@ -19,6 +19,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let dims = DimWindows()
     private var status: StatusItem!
     private let banner = ErrorBanner()
+    private lazy var settings = SettingsWindow { [unowned self] in makeAppsModel() }
     private var world: World?
     private var tracker: AppTracker!
     private var executor: EffectExecutor!
@@ -66,6 +67,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         status.onTogglePause = { [weak self] in self?.togglePause() }
         status.onErrors = { [weak self] errors in self?.banner.update(errors) }
         status.onAppMode = { [weak self] bundleID, mode in self?.setAppMode(mode, bundleID: bundleID) }
+        status.onSettings = { [weak self] in self?.settings.show(tab: .apps) }
         status.onGrantAccessibility = {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
         }
@@ -315,6 +317,20 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     func setAppWorkspace(_ workspace: String?, bundleID: String) {
         updateApps { $0.setWorkspace(workspace, for: bundleID) }
+    }
+
+    func setNewWindowsFloat(_ on: Bool) {
+        updateApps { $0.newWindowsFloat = on; return true }
+    }
+
+    private func makeAppsModel() -> AppsModel {
+        AppsModel(
+            read: { [appsFile] in try? appsFile.read() },
+            isTracked: { [weak self] in self?.tracker?.isTracked($0) ?? false },
+            onMode: { [weak self] mode, id in self?.setAppMode(mode, bundleID: id) },
+            onWorkspace: { [weak self] workspace, id in self?.setAppWorkspace(workspace, bundleID: id) },
+            onNewWindowsFloat: { [weak self] on in self?.setNewWindowsFloat(on) }
+        )
     }
 
     private func updateApps(_ change: (inout AppsConfig) -> Bool) {
