@@ -550,7 +550,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         return StatusState(title: paused ? "\(name) ⏸" : name, trusted: true, paused: paused, workspaces: workspaces, errors: allErrors)
     }
 
-    private func perfReport() -> String {
+    private func perfReport() -> PerfReport {
         var usage = rusage()
         getrusage(RUSAGE_SELF, &usage)
         let cpu = Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
@@ -561,16 +561,14 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         let rss = result == KERN_SUCCESS ? Double(info.resident_size) / 1_048_576 : 0
         let threads = (tracker?.threads.values).map { Array($0) } ?? []
-        var lines = [
-            String(format: "cpu time: %.2f s", cpu),
-            String(format: "resident memory: %.1f MB", rss),
-            String(format: "uptime: %.0f s", Date().timeIntervalSince(launched)),
-            "tracked apps: \(threads.count)",
-            "ax writes: \(threads.reduce(0) { $0 + $1.callCount }), errors: \(threads.reduce(0) { $0 + $1.errorCount })",
-        ]
-        for thread in threads.sorted(by: { $0.averageLatencyMs > $1.averageLatencyMs }).prefix(5) {
-            lines.append(String(format: "  %@: %.2f ms average", thread.appName, thread.averageLatencyMs))
-        }
-        return lines.joined(separator: "\n")
+        let slowest = threads.map { PerfApp(name: $0.appName, averageMs: $0.averageLatencyMs, p95Ms: $0.p95LatencyMs) }
+            .sorted { $0.p95Ms > $1.p95Ms }.prefix(5)
+        let calls = threads.reduce(0) { $0 + $1.callCount }
+        return PerfReport(
+            cpuSeconds: cpu, residentMB: rss, uptimeSeconds: Date().timeIntervalSince(launched), trackedApps: threads.count,
+            axCalls: calls, axErrors: threads.reduce(0) { $0 + $1.errorCount }, slowestApps: Array(slowest),
+            framesWritten: calls, framesSkipped: (world?.framesSkipped ?? 0) + threads.reduce(0) { $0 + $1.replacedCount },
+            layoutPasses: world?.layoutPasses ?? 0, events: world?.eventCounts ?? [:]
+        )
     }
 }

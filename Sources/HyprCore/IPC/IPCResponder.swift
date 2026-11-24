@@ -7,7 +7,7 @@ public struct IPCReply: Equatable, Sendable {
 }
 
 public enum IPCResponder {
-    public static func handle(_ raw: String, world: World, version: String, configErrors: [String], perfReport: () -> String) -> IPCReply {
+    public static func handle(_ raw: String, world: World, version: String, configErrors: [String], perfReport: () -> PerfReport) -> IPCReply {
         let request = IPCRequest.parse(raw)
         var texts: [String] = []
         var effects: [Effect] = []
@@ -64,7 +64,9 @@ public enum IPCResponder {
             case "configerrors": texts.append(request.json ? encode(configErrors) : configErrors.joined(separator: "\n"))
             case "version": texts.append(request.json ? encode(["version": version]) : "HyprOSX \(version)")
             case "cursorpos": texts.append("\(int(world.cursor.x)), \(int(world.cursor.y))")
-            case "perf": texts.append(perfReport())
+            case "perf":
+                let report = perfReport()
+                texts.append(request.json ? encode(report) : report.render())
             default: texts.append("unknown request: \(name)")
             }
         }
@@ -88,6 +90,12 @@ public enum IPCResponder {
             return object is [Any] ? "[]" : "{}"
         }
         return String(decoding: data, as: UTF8.self)
+    }
+
+    static func encode(_ report: PerfReport) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return (try? encoder.encode(report)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
 
     static func oneLine(_ s: String) -> String {

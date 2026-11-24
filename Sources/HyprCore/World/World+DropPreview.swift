@@ -35,6 +35,9 @@ extension World {
         copy.dragIsResize = dragIsResize
         copy.mouseDrag = mouseDrag
         copy.placementOrder = placementOrder
+        copy.eventCounts = eventCounts
+        copy.layoutPasses = layoutPasses
+        copy.framesSkipped = framesSkipped
         return copy
     }
 }

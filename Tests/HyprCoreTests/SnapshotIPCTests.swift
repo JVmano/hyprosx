@@ -5,7 +5,7 @@ import Testing
 func jsonObject(_ text: String) -> Any? { try? JSONSerialization.jsonObject(with: Data(text.utf8)) }
 
 func ipc(_ raw: String, _ world: World, errors: [String] = []) -> IPCReply {
-    IPCResponder.handle(raw, world: world, version: "0.1.0", configErrors: errors, perfReport: { "" })
+    IPCResponder.handle(raw, world: world, version: "0.1.0", configErrors: errors, perfReport: { .empty })
 }
 
 @Suite struct SnapshotIPCTests {
@@ -286,23 +286,23 @@ func ipc(_ raw: String, _ world: World, errors: [String] = []) -> IPCReply {
 
     @Test func dispatchKeywordAndBlockedReplies() {
         let w = threeWindows()
-        let r = IPCResponder.handle("/dispatch workspace 2", world: w, version: "0.1.0", configErrors: [], perfReport: { "" })
+        let r = IPCResponder.handle("/dispatch workspace 2", world: w, version: "0.1.0", configErrors: [], perfReport: { .empty })
         #expect(r.text == "ok")
         #expect(w.activeWorkspace[0] == 2)
-        let blocked = IPCResponder.handle("/dispatch exec open -a Calculator", world: w, version: "0.1.0", configErrors: [], perfReport: { "" })
+        let blocked = IPCResponder.handle("/dispatch exec open -a Calculator", world: w, version: "0.1.0", configErrors: [], perfReport: { .empty })
         #expect(blocked.text == "exec over IPC is disabled (macos:ipc_exec)")
         #expect(blocked.effects.isEmpty)
-        let k = IPCResponder.handle("/keyword general:gaps_in 3", world: w, version: "0.1.0", configErrors: [], perfReport: { "" })
+        let k = IPCResponder.handle("/keyword general:gaps_in 3", world: w, version: "0.1.0", configErrors: [], perfReport: { .empty })
         #expect(k.text == "ok")
         #expect(w.config.general.gapsIn == Edges(all: 3))
-        #expect(IPCResponder.handle("/frobnicate", world: w, version: "0.1.0", configErrors: [], perfReport: { "" }).text == "unknown request: frobnicate")
-        #expect(IPCResponder.handle("/reload", world: w, version: "0.1.0", configErrors: [], perfReport: { "" }).effects == [.reloadConfig])
+        #expect(IPCResponder.handle("/frobnicate", world: w, version: "0.1.0", configErrors: [], perfReport: { .empty }).text == "unknown request: frobnicate")
+        #expect(IPCResponder.handle("/reload", world: w, version: "0.1.0", configErrors: [], perfReport: { .empty }).effects == [.reloadConfig])
     }
 
     @Test func clientsJSONEscapesTitlesAndHidesThemWhenAsked() {
         let w = world()
         _ = w.handle(.windowAppeared(snap(26, title: "メモ \"q\" \\ 🎉")))
-        let r = IPCResponder.handle("j/clients", world: w, version: "0.1.0", configErrors: [], perfReport: { "" })
+        let r = IPCResponder.handle("j/clients", world: w, version: "0.1.0", configErrors: [], perfReport: { .empty })
         let list = jsonObject(r.text) as? [[String: Any]]
         #expect(list?.first?["address"] as? String == "0x1a")
         #expect(list?.first?["title"] as? String == "メモ \"q\" \\ 🎉")
@@ -310,7 +310,7 @@ func ipc(_ raw: String, _ world: World, errors: [String] = []) -> IPCReply {
         #expect((list?.first?["workspace"] as? [String: Any])?["id"] as? Int == 1)
         let hidden = world("macos:ipc_window_titles = false")
         _ = hidden.handle(.windowAppeared(snap(26, title: "secret")))
-        let h = IPCResponder.handle("j/clients", world: hidden, version: "0.1.0", configErrors: [], perfReport: { "" })
+        let h = IPCResponder.handle("j/clients", world: hidden, version: "0.1.0", configErrors: [], perfReport: { .empty })
         #expect((jsonObject(h.text) as? [[String: Any]])?.first?["title"] as? String == "")
     }
 
@@ -360,14 +360,14 @@ func ipc(_ raw: String, _ world: World, errors: [String] = []) -> IPCReply {
 
     @Test func otherQueries() {
         let w = threeWindows()
-        func ask(_ q: String) -> String { IPCResponder.handle(q, world: w, version: "0.1.0", configErrors: ["a.conf:1: bad"], perfReport: { "perf!" }).text }
+        func ask(_ q: String) -> String { IPCResponder.handle(q, world: w, version: "0.1.0", configErrors: ["a.conf:1: bad"], perfReport: { .empty }).text }
         #expect((jsonObject(ask("j/activewindow")) as? [String: Any])?["address"] as? String == "0x3")
         #expect((jsonObject(ask("j/workspaces")) as? [[String: Any]])?.first?["windows"] as? Int == 3)
         #expect((jsonObject(ask("j/monitors")) as? [[String: Any]])?.first?["name"] as? String == "Built-in Retina Display")
         #expect(ask("/getoption general:border_size") == "0")
         #expect(ask("/configerrors") == "a.conf:1: bad")
         #expect(ask("/version").hasPrefix("HyprOSX 0.1.0"))
-        #expect(ask("/perf") == "perf!")
+        #expect(ask("/perf").hasPrefix("cpu time: 0.00 s"))
         #expect(ask("/clients").hasPrefix("Window 0x1 -> t:"))
     }
 }

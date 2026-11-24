@@ -12,6 +12,9 @@ public final class World {
     public internal(set) var focusHistory: [WindowID] = []
     public internal(set) var submap = ""
     public internal(set) var hiddenApps: Set<Int32> = []
+    public internal(set) var eventCounts: [String: Int] = [:]
+    public internal(set) var layoutPasses = 0
+    public internal(set) var framesSkipped = 0
     public var cursor = Point(x: 1e9, y: 1e9)
     public var isStartingUp = false
     var lastKnownMonitors: [MonitorInfo] = []
@@ -47,6 +50,7 @@ public final class World {
     }
 
     func apply(_ event: PlatformEvent) {
+        eventCounts[event.name, default: 0] += 1
         switch event {
         case .monitorsChanged(let infos): setMonitors(infos)
         case .windowAppeared(let s): addWindow(s)
@@ -236,6 +240,7 @@ public final class World {
     }
 
     func refresh(_ ids: Set<Int>, reason: FrameReason = .layout, opened: WindowID? = nil, skip: WindowID? = nil, slide: SlideOut? = nil) {
+        layoutPasses += 1
         var changes: [FrameChange] = []
         var parkList: [ParkRequest] = []
         for wsID in ids.sorted() {
@@ -252,6 +257,8 @@ public final class World {
                         w.refitTarget = nil
                         w.isParked = false
                         windows[id] = w
+                    } else {
+                        framesSkipped += 1
                     }
                 }
             } else {

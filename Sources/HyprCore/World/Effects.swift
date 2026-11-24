@@ -60,4 +60,25 @@ public enum PlatformEvent: Equatable, Sendable {
     case mouseBindStarted(MouseBindAction, Point)
     case mouseBindMoved(Point)
     case mouseBindEnded(Point)
+
+    public var name: String {
+        switch self {
+        case .monitorsChanged: "monitorsChanged"
+        case .windowAppeared: "windowAppeared"
+        case .windowDisappeared: "windowDisappeared"
+        case .windowSuspended: "windowSuspended"
+        case .windowResumed: "windowResumed"
+        case .appHidden: "appHidden"
+        case .appUnhidden: "appUnhidden"
+        case .appTerminated: "appTerminated"
+        case .windowTitleChanged: "windowTitleChanged"
+        case .windowFrameChanged: "windowFrameChanged"
+        case .dragEnded: "dragEnded"
+        case .focusChanged: "focusChanged"
+        case .cursorMoved: "cursorMoved"
+        case .mouseBindStarted: "mouseBindStarted"
+        case .mouseBindMoved: "mouseBindMoved"
+        case .mouseBindEnded: "mouseBindEnded"
+        }
+    }
 }

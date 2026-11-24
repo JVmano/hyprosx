@@ -50,6 +50,8 @@ final class AXAppThread {
     private var draining = false
     private var latency = 0.0
     private var calls = 0
+    private var replaced = 0
+    private var recent: [Double] = []
     private var errors = 0
     private var screenSizes: [Size] = []
     private var pruneQueued = false
@@ -65,6 +67,8 @@ final class AXAppThread {
     }
 
     var averageLatencyMs: Double { lock.lock(); defer { lock.unlock() }; return latency }
+    var p95LatencyMs: Double { lock.lock(); defer { lock.unlock() }; return PerfReport.percentile(recent, 0.95) }
+    var replacedCount: Int { lock.lock(); defer { lock.unlock() }; return replaced }
     var callCount: Int { lock.lock(); defer { lock.unlock() }; return calls }
     var errorCount: Int { lock.lock(); defer { lock.unlock() }; return errors }
 
@@ -337,6 +341,7 @@ final class AXAppThread {
 
     private func enqueue(_ id: WindowID, _ job: FrameJob) {
         lock.lock()
+        if jobs[id] != nil { replaced += 1 }
         if case .frame(let pending)? = jobs[id], case .position(let p) = job {
             jobs[id] = .frame(Rect(origin: p, size: pending.size))
         } else {
@@ -387,6 +392,8 @@ final class AXAppThread {
             calls += 1
             if result != .success { errors += 1 }
             latency = calls == 1 ? ms : latency * 0.8 + ms * 0.2
+            recent.append(ms)
+            if recent.count > 256 { recent.removeFirst() }
             lock.unlock()
             if result == .invalidUIElement { forget(id) }
             unansweredJobs[id] = result == .cannotComplete ? job : nil
