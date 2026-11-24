@@ -380,9 +380,9 @@ func allBounded(_ effects: [Effect], limit: Double = 1_000_000) -> Bool {
     @Test func ignoredIdsAreForgottenWhenTheWindowDisappears() {
         let w = world("windowrule = ignore on, match:class Raycast")
         _ = w.handle(.windowAppeared(snap(1, app: "Raycast", bundle: "com.raycast.macos")))
-        #expect(w.ignored.contains(1))
+        #expect(w.ignoredSnapshots[1] != nil)
         _ = w.handle(.windowDisappeared(1))
-        #expect(!w.ignored.contains(1))
+        #expect(w.ignoredSnapshots[1] == nil)
     }
 
     @Test func namedSpecialWorkspaceIdsAreReusedAfterTheyEmpty() {

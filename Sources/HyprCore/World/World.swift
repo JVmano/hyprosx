@@ -14,7 +14,7 @@ public final class World {
     public var cursor = Point(x: 1e9, y: 1e9)
     public var isStartingUp = false
     var lastKnownMonitors: [MonitorInfo] = []
-    var ignored: Set<WindowID> = []
+    var ignoredSnapshots: [WindowID: WindowSnapshot] = [:]
     var previousWorkspace: Int?
     var previousPerMonitor: [Int: Int] = [:]
     var lastActiveByMonitorName: [String: Int] = [:]
@@ -56,6 +56,7 @@ public final class World {
         case .appUnhidden(let pid):
             for id in windowIDs(ofApp: pid) where windows[id]?.suspended == .appHidden { resume(id) }
         case .appTerminated(let pid):
+            ignoredSnapshots = ignoredSnapshots.filter { $0.value.pid != pid }
             for id in windowIDs(ofApp: pid) { removeWindow(id) }
         case .windowTitleChanged(let id, let title, let early): retitle(id, title, early: early)
         case .windowFrameChanged(let id, let frame, let userDriven): frameChanged(id, frame, userDriven: userDriven)
@@ -69,7 +70,9 @@ public final class World {
     }
 
     public func reload(_ newConfig: Config) -> [Effect] {
+        let old = config
         config = newConfig
+        applyChangedRules(from: old)
         refresh(Set(workspaces.keys))
         emit(.statusChanged)
         return takeEffects()
@@ -395,15 +398,15 @@ public final class World {
         emit(.statusChanged)
     }
 
-    func addWindow(_ s: WindowSnapshot) {
-        guard windows[s.id] == nil, !ignored.contains(s.id), let first = monitors.first else { return }
+    func addWindow(_ s: WindowSnapshot, takingFocus: Bool = true) {
+        guard windows[s.id] == nil, ignoredSnapshots[s.id] == nil, let first = monitors.first else { return }
         let homeMonitor = isStartingUp ? (monitorID(containing: s.frame.center) ?? focusedMonitor) : focusedMonitor
         var target = activeWorkspace[homeMonitor] ?? ensureWorkspace(lowestUnusedID(), monitor: homeMonitor)
         var w = ManagedWindow(id: s.id, pid: s.pid, bundleID: s.bundleID, appName: s.appName, title: s.title, initialTitle: s.title,
                               isModal: s.kind == .dialog, workspace: target, isFloating: s.kind == .dialog, floatingFrame: s.frame,
                               lastFrame: s.frame)
         let outcome = staticOutcome(for: w)
-        if outcome.ignore { ignored.insert(s.id); return }
+        if outcome.ignore { ignoredSnapshots[s.id] = s; return }
         var silent = false
         if let t = outcome.workspace, let id = resolveRuleWorkspace(t.selector) {
             target = id
@@ -443,11 +446,11 @@ public final class World {
         windows[s.id] = w
         pidRules[s.pid] = nil
         attach(s.id, to: target)
-        if !isVisible(target) && !silent && outcome.workspace != nil {
+        if takingFocus && !isVisible(target) && !silent && outcome.workspace != nil {
             if workspaces[target]?.isSpecial == true { toggleSpecial(target, show: true, emitFocus: false) } else { switchWorkspace(target, emitFocus: false) }
         }
         refresh([target], opened: s.id)
-        if isVisible(target) && !outcome.noInitialFocus {
+        if takingFocus && isVisible(target) && !outcome.noInitialFocus {
             focusWindow(s.id, warp: false, emitEffect: true)
         } else if let previous = focusedWindow {
             emit(.focus(previous))
@@ -473,7 +476,7 @@ public final class World {
     }
 
     func removeWindow(_ id: WindowID) {
-        ignored.remove(id)
+        ignoredSnapshots[id] = nil
         guard let w = windows[id] else { return }
         let center = (w.appliedFrame ?? w.lastFrame).center
         detach(id)

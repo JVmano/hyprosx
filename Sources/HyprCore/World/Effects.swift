@@ -27,6 +27,7 @@ public enum Effect: Equatable, Sendable {
     case signal(pid: Int32, signal: Int32)
     case hideApp(Int32)
     case unhideApp(Int32)
+    case restoreFrame(pid: Int32, id: WindowID, frame: Rect)
     case spawn(String, token: Int?)
     case warpCursor(Point)
     case submapChanged(String)

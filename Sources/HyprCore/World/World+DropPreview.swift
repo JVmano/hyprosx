@@ -22,7 +22,7 @@ extension World {
         copy.cursor = cursor
         copy.isStartingUp = isStartingUp
         copy.lastKnownMonitors = lastKnownMonitors
-        copy.ignored = ignored
+        copy.ignoredSnapshots = ignoredSnapshots
         copy.previousWorkspace = previousWorkspace
         copy.previousPerMonitor = previousPerMonitor
         copy.lastActiveByMonitorName = lastActiveByMonitorName

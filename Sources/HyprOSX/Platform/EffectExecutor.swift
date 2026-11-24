@@ -38,6 +38,8 @@ final class EffectExecutor {
                 tracker.hide(pid)
             case .unhideApp(let pid):
                 tracker.unhide(pid)
+            case .restoreFrame(let pid, let id, let frame):
+                tracker.threads[pid]?.setFrame(id, frame)
             case .spawn(let command, let token):
                 switch Spawner.spawn(command, environment: environment()) {
                 case .success(let pid): if let token { onSpawned(token, pid) }

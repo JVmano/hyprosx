@@ -54,6 +54,7 @@ extension World {
     }
 
     func retitle(_ id: WindowID, _ title: String, early: Bool) {
+        ignoredSnapshots[id]?.title = title
         guard var w = windows[id] else { return }
         w.title = title
         let rerun = early && w.initialTitle.isEmpty && !title.isEmpty
@@ -63,8 +64,7 @@ extension World {
         guard rerun else { return }
         let outcome = staticOutcome(for: w)
         if outcome.ignore {
-            removeWindow(id)
-            ignored.insert(id)
+            ignoreWindow(id)
             return
         }
         if let floating = outcome.floating, floating != w.isFloating { setFloating(id, floating) }
@@ -74,6 +74,7 @@ extension World {
     }
 
     func frameChanged(_ id: WindowID, _ frame: Rect, userDriven: Bool) {
+        ignoredSnapshots[id]?.frame = frame
         guard var w = windows[id], w.suspended == nil, !w.isParked else { return }
         if mouseDrag?.id == id {
             w.lastFrame = frame
@@ -163,7 +164,7 @@ extension World {
     }
 
     func nativeFocusChanged(_ id: WindowID?) {
-        if let id, windows[id] == nil, !ignored.contains(id) { return }
+        if let id, windows[id] == nil, ignoredSnapshots[id] == nil { return }
         guard let id, let w = windows[id], w.suspended == nil else {
             if focusedWindow != nil {
                 focusedWindow = nil

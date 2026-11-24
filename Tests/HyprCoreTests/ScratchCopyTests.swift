@@ -14,7 +14,7 @@ func dirtyWorld() -> World {
     _ = w.run(.submap("x"))
     w.cursor = Point(x: 5, y: 6)
     w.isStartingUp = true
-    w.ignored.insert(99)
+    w.ignoredSnapshots[99] = snap(99)
     w.nextNamedID = 1_000_042
     w.focusedWindow = 1
     w.dragging = 1

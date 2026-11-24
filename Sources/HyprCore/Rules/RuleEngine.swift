@@ -33,6 +33,7 @@ public struct WorkspaceTarget: Equatable, Sendable {
 
 public struct StaticRuleOutcome: Equatable, Sendable {
     public var floating: Bool?
+    public var floatingSource: SourceLocation?
     public var fullscreenMode: Int?
     public var move: ExprPair?
     public var size: ExprPair?
@@ -90,8 +91,8 @@ public enum RuleEngine {
             if rule.effects.contains(where: \.isStatic) { o.matched.append(rule.location) }
             for e in rule.effects {
                 switch e {
-                case .float(let b): o.floating = b ? true : nil
-                case .tile(let b): o.floating = b ? false : nil
+                case .float(let b): o.floating = b ? true : nil; o.floatingSource = b ? rule.location : nil
+                case .tile(let b): o.floating = b ? false : nil; o.floatingSource = b ? rule.location : nil
                 case .fullscreen(let b): o.fullscreenMode = b ? 0 : nil
                 case .maximize(let b): o.fullscreenMode = b ? 1 : nil
                 case .center(let b): o.center = b
