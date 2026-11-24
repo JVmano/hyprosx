@@ -41,8 +41,7 @@ final class MouseTap {
         matcher = MouseBindMatcher()
         generation += 1
         lock.unlock()
-        if tap.isRunning { onDecision(.end(cursor)) }
-        tap.stop()
+        if tap.stop() { onDecision(.end(cursor)) }
     }
 
     private func start() -> Bool {
