@@ -13,6 +13,6 @@ struct AppsFile {
     }
 
     func write(_ config: AppsConfig, names: [String: String]) throws {
-        try Data(config.render(names: names).utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+        try Data(config.render(names: names).utf8).write(to: URL(fileURLWithPath: path).resolvingSymlinksInPath(), options: .atomic)
     }
 }

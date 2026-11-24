@@ -53,6 +53,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var observers: [NSObjectProtocol] = []
     private let launched = Date()
 
+    private var secureInput: String?
     private var allErrors: [String] { (configErrors + hotkeyDiagnostics()).map(\.description) + runtimeErrors }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -62,7 +63,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         installSignalHandlers()
         status = StatusItem()
-        status.state = { [weak self] in self?.statusState() ?? StatusState() }
+        status.state = { [weak self] full in self?.statusState(full: full) ?? StatusState() }
         status.onWorkspace = { [weak self] id in self?.dispatch(.workspace(.id(id))) }
         status.onReload = { [weak self] in self?.reloadConfig() }
         status.onOpenConfigFolder = { [weak self] in
@@ -174,7 +175,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.screensChanged()
         })
+        secureInput = secureInputApp()
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.secureInput = self?.secureInputApp()
             self?.status.update()
         })
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -646,15 +649,16 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func statusState() -> StatusState {
+    private func statusState(full: Bool) -> StatusState {
         guard let world else { return StatusState(trusted: isSetUp || AXIsProcessTrusted(), errors: allErrors) }
         let current = world.activeWorkspace[world.focusedMonitor]
         let workspaces = world.workspaces.values.filter { !$0.isSpecial }.sorted { $0.id < $1.id }
             .map { StatusWorkspace(id: $0.id, name: $0.name, active: $0.id == current) }
         let name = current.flatMap { world.workspaces[$0]?.name } ?? "-"
-        let front = frontAppState(world)
+        if full { secureInput = secureInputApp() }
+        let front = full ? frontAppState(world) : nil
         return StatusState(title: paused ? "\(name) ⏸" : name, trusted: true, paused: paused, workspaces: workspaces, errors: allErrors,
-                           frontApp: front?.app, reason: front?.reason, secureInputApp: secureInputApp(), systemHint: systemHint)
+                           frontApp: front?.app, reason: front?.reason, secureInputApp: secureInput, systemHint: systemHint)
     }
 
     private func secureInputApp() -> String? {

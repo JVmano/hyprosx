@@ -24,7 +24,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
     private static let errorWidth = 120
 
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    var state: () -> StatusState = { StatusState() }
+    var state: (_ full: Bool) -> StatusState = { _ in StatusState() }
     var onWorkspace: (Int) -> Void = { _ in }
     var onReload: () -> Void = {}
     var onOpenConfigFolder: () -> Void = {}
@@ -46,8 +46,12 @@ final class StatusItem: NSObject, NSMenuDelegate {
     }
 
     func update() {
-        let s = state()
+        let s = state(false)
         onErrors(s.errors)
+        showTitle(s)
+    }
+
+    private func showTitle(_ s: StatusState) {
         let font = NSFont.menuBarFont(ofSize: 0)
         let lock = s.secureInputApp == nil ? "" : " 🔒"
         let title = NSMutableAttributedString(string: (s.trusted ? s.title : "HyprOSX ⚠︎") + lock, attributes: [.font: font])
@@ -59,7 +63,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let s = state()
+        let s = state(true)
+        showTitle(s)
         menu.removeAllItems()
         menu.autoenablesItems = false
         hintShown = s.systemHint
