@@ -1,4 +1,5 @@
 import AppKit
+import HyprCore
 
 struct StatusWorkspace {
     var id: Int
@@ -12,6 +13,9 @@ struct StatusState {
     var paused = false
     var workspaces: [StatusWorkspace] = []
     var errors: [String] = []
+    var frontApp: (name: String, bundleID: String, mode: AppMode)?
+    var reason: String?
+    var secureInputApp: String?
 }
 
 final class StatusItem: NSObject, NSMenuDelegate {
@@ -25,6 +29,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
     var onOpenConfigFolder: () -> Void = {}
     var onTogglePause: () -> Void = {}
     var onGrantAccessibility: () -> Void = {}
+    var onAppMode: (String, AppMode) -> Void = { _, _ in }
+    var onSettings: (() -> Void)?
 
     override init() {
         super.init()
@@ -37,7 +43,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
     func update() {
         let s = state()
         let font = NSFont.menuBarFont(ofSize: 0)
-        let title = NSMutableAttributedString(string: s.trusted ? s.title : "HyprOSX ⚠︎", attributes: [.font: font])
+        let lock = s.secureInputApp == nil ? "" : " 🔒"
+        let title = NSMutableAttributedString(string: (s.trusted ? s.title : "HyprOSX ⚠︎") + lock, attributes: [.font: font])
         if !s.errors.isEmpty {
             title.append(NSAttributedString(string: " ●", attributes: [.font: font, .foregroundColor: NSColor.systemRed]))
         }
@@ -48,8 +55,24 @@ final class StatusItem: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         let s = state()
         menu.removeAllItems()
+        menu.autoenablesItems = false
+        if let app = s.secureInputApp {
+            menu.addItem(info("Secure Input is on (\(app)): keybinds are blocked"))
+            menu.addItem(.separator())
+        }
         if !s.trusted {
             menu.addItem(entry("Grant Accessibility Access…", #selector(grant)))
+            menu.addItem(.separator())
+        }
+        if let front = s.frontApp {
+            menu.addItem(info("\(front.name) (\(front.bundleID))"))
+            for mode in AppMode.allCases {
+                let item = entry(Self.label(mode), #selector(pickMode(_:)))
+                item.representedObject = [front.bundleID, mode.rawValue]
+                item.state = mode == front.mode ? .on : .off
+                menu.addItem(item)
+            }
+            if let reason = s.reason { menu.addItem(info(reason)) }
             menu.addItem(.separator())
         }
         for ws in s.workspaces {
@@ -60,17 +83,31 @@ final class StatusItem: NSObject, NSMenuDelegate {
         }
         if !s.workspaces.isEmpty { menu.addItem(.separator()) }
         for error in s.errors.prefix(Self.shownErrors) {
-            menu.addItem(NSMenuItem(title: Self.oneLine(error), action: nil, keyEquivalent: ""))
+            menu.addItem(info(Self.oneLine(error)))
         }
         if s.errors.count > Self.shownErrors {
-            menu.addItem(NSMenuItem(title: "and \(s.errors.count - Self.shownErrors) more: hyprctl configerrors", action: nil, keyEquivalent: ""))
+            menu.addItem(info("and \(s.errors.count - Self.shownErrors) more: hyprctl configerrors"))
         }
         if !s.errors.isEmpty { menu.addItem(.separator()) }
+        let settings = entry("Settings…", #selector(openSettings))
+        settings.keyEquivalent = ","
+        settings.isEnabled = onSettings != nil
+        menu.addItem(settings)
         menu.addItem(entry("Reload Config", #selector(reload)))
         menu.addItem(entry("Open Config Folder", #selector(openFolder)))
         menu.addItem(entry(s.paused ? "Resume HyprOSX" : "Pause HyprOSX", #selector(togglePause)))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit HyprOSX", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    private static func label(_ mode: AppMode) -> String {
+        mode == .standard ? "Default" : mode.rawValue.capitalized
+    }
+
+    private func info(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
     }
 
     private static func oneLine(_ text: String) -> String {
@@ -81,10 +118,16 @@ final class StatusItem: NSObject, NSMenuDelegate {
     private func entry(_ title: String, _ selector: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: selector, keyEquivalent: "")
         item.target = self
+        item.isEnabled = true
         return item
     }
 
     @objc private func pickWorkspace(_ sender: NSMenuItem) { onWorkspace(sender.tag) }
+    @objc private func pickMode(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [String], pair.count == 2, let mode = AppMode(rawValue: pair[1]) else { return }
+        onAppMode(pair[0], mode)
+    }
+    @objc private func openSettings() { onSettings?() }
     @objc private func reload() { onReload() }
     @objc private func openFolder() { onOpenConfigFolder() }
     @objc private func togglePause() { onTogglePause() }

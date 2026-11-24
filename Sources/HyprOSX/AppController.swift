@@ -8,10 +8,12 @@ final class AppController: NSObject, NSApplicationDelegate {
     private static let startupTimeout: TimeInterval = 2
     private static let quitFlushSeconds: TimeInterval = 1
     private static let hideParkedDelay: TimeInterval = 1.5
+    private static let appsErrorPrefix = "apps.conf:"
 
     private let log = Logger(subsystem: "dev.hyprosx", category: "app")
     private let configStore = ConfigStore()
     private let stateStore = StateStore()
+    private lazy var appsFile = AppsFile(path: configStore.appsPath)
     private let dropPreview = DropPreview()
     private let borders = BorderWindows()
     private let dims = DimWindows()
@@ -61,6 +63,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             if let dir = self?.configStore.directory { NSWorkspace.shared.open(URL(fileURLWithPath: dir)) }
         }
         status.onTogglePause = { [weak self] in self?.togglePause() }
+        status.onAppMode = { [weak self] bundleID, mode in self?.setAppMode(mode, bundleID: bundleID) }
         status.onGrantAccessibility = {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
         }
@@ -159,6 +162,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.screensChanged()
+        })
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.status.update()
         })
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.screensChanged()
@@ -299,6 +305,41 @@ final class AppController: NSObject, NSApplicationDelegate {
         applyConfig(diagnostics)
         if runsExec { runExec(world.config.exec) }
         status.update()
+    }
+
+    func setAppMode(_ mode: AppMode, bundleID: String) {
+        updateApps { $0.setMode(mode, for: bundleID) }
+    }
+
+    func setAppWorkspace(_ workspace: String?, bundleID: String) {
+        updateApps { $0.setWorkspace(workspace, for: bundleID) }
+    }
+
+    private func updateApps(_ change: (inout AppsConfig) -> Void) {
+        runtimeErrors.removeAll { $0.hasPrefix(Self.appsErrorPrefix) }
+        do {
+            var config = try appsFile.read()
+            change(&config)
+            try appsFile.write(config, names: appNames(Set(config.modes.keys).union(config.workspaces.keys)))
+        } catch {
+            runtimeErrors.append("\(Self.appsErrorPrefix) \(error.localizedDescription)")
+            status.update()
+            return
+        }
+        status.update()
+        reloadConfig()
+    }
+
+    private func appNames(_ bundleIDs: Set<String>) -> [String: String] {
+        var names: [String: String] = [:]
+        for id in bundleIDs {
+            if let name = NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.localizedName {
+                names[id] = name
+            } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                names[id] = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+            }
+        }
+        return names
     }
 
     private func togglePause() {
@@ -547,7 +588,25 @@ final class AppController: NSObject, NSApplicationDelegate {
         let workspaces = world.workspaces.values.filter { !$0.isSpecial }.sorted { $0.id < $1.id }
             .map { StatusWorkspace(id: $0.id, name: $0.name, active: $0.id == current) }
         let name = current.flatMap { world.workspaces[$0]?.name } ?? "-"
-        return StatusState(title: paused ? "\(name) ⏸" : name, trusted: true, paused: paused, workspaces: workspaces, errors: allErrors)
+        let front = frontAppState(world)
+        return StatusState(title: paused ? "\(name) ⏸" : name, trusted: true, paused: paused, workspaces: workspaces, errors: allErrors,
+                           frontApp: front?.app, reason: front?.reason, secureInputApp: secureInputApp())
+    }
+
+    private func secureInputApp() -> String? {
+        let secure = SecureInput.owner()
+        guard secure.on else { return nil }
+        return secure.pid.flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName } ?? "an app"
+    }
+
+    private func frontAppState(_ world: World) -> (app: (name: String, bundleID: String, mode: AppMode), reason: String?)? {
+        guard let app = NSWorkspace.shared.frontmostApplication, let bundleID = app.bundleIdentifier,
+              bundleID != Bundle.main.bundleIdentifier else { return nil }
+        let mode = (try? appsFile.read())?.mode(of: bundleID) ?? .standard
+        let windows = world.windows.values.filter { $0.pid == app.processIdentifier }
+        let window = windows.first { $0.id == world.focusedWindow } ?? windows.min { $0.id < $1.id }
+        let reason = window.map { world.ruleReason($0.id) } ?? (mode == .ignore ? "ignored by apps.conf" : nil)
+        return ((app.localizedName ?? bundleID, bundleID, mode), reason)
     }
 
     private func perfReport() -> PerfReport {
