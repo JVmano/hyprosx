@@ -31,6 +31,6 @@ public enum SystemCheck {
         SystemSetting(id: "mruSpaces", title: "Automatically rearrange Spaces", domain: "com.apple.dock", key: "mru-spaces",
                       desired: false, defaultValue: true, restart: .dock),
         SystemSetting(id: "separateSpaces", title: "Displays have separate Spaces", domain: "com.apple.spaces", key: "spans-displays",
-                      desired: true, defaultValue: false, restart: .logout),
+                      desired: false, defaultValue: false, restart: .logout),
     ]
 }

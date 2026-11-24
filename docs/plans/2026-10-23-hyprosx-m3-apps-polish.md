@@ -247,13 +247,13 @@ Render order: leading `#` lines of the parsed file (the header), the policy line
 | optionTiling | Tile by holding Option while dragging | com.apple.WindowManager | EnableTilingOptionAccelerator | false | true | windowManager |
 | clickWallpaper | Click wallpaper to reveal desktop | com.apple.WindowManager | EnableStandardClickToShowDesktop | false | true | windowManager |
 | mruSpaces | Automatically rearrange Spaces | com.apple.dock | mru-spaces | false | true | dock |
-| separateSpaces | Displays have separate Spaces | com.apple.spaces | spans-displays | true | false | logout |
+| separateSpaces | Displays have separate Spaces | com.apple.spaces | spans-displays | false | false | logout |
 
   - App: `enum SystemPreferences { static func value(_ s: SystemSetting) -> Bool?; static func fix(_ s: SystemSetting) }` using `CFPreferencesCopyAppValue`, `CFPreferencesSetAppValue`, `CFPreferencesAppSynchronize`, then `Spawner.spawn("killall Dock", environment:)` or `Spawner.spawn("killall WindowManager", environment:)` per `restart`.
 - General tab: Launch at login toggle (`SMAppService.mainApp.register()` / `unregister()`, the error text under the toggle on failure); Accessibility status (`AXIsProcessTrusted()`) with an "Open System Settings" button (the URL in `AppController.setUp`); config folder path with Open and Reload buttons; when the config diagnostics contain `apps.conf is not sourced`, a "Fix" button that inserts `AppsConfig.sourceLine` plus a newline at the top of the main file and reloads; the system check rows with a state mark and a Fix button for rows that are not OK (`separateSpaces` shows "Log out to apply" after its Fix).
 - First-launch hint: in `finishStartup`, if any row is not OK and `UserDefaults.standard.bool(forKey: "systemCheckHintShown")` is false, the menu shows `macOS settings conflict with tiling: open Settings` (opens the General tab) until the menu has been opened once; then the flag is set.
 
-- [ ] **Step 1: Write the failing tests:** `everyRowMatchesTheSpecTable` (ids, domains, keys, desired values above), `aMissingValueUsesTheDefault` (`edgeTiling.isOK(nil) == false`, `stageManager.isOK(nil) == true`), `separateSpacesWantsSpansDisplaysOn`.
+- [ ] **Step 1: Write the failing tests:** `everyRowMatchesTheSpecTable` (ids, domains, keys, desired values above), `aMissingValueUsesTheDefault` (`edgeTiling.isOK(nil) == false`, `stageManager.isOK(nil) == true`), `separateSpacesWantsSpansDisplaysOff`.
 - [ ] **Step 2:** `swift test --filter SystemCheckTests` → FAIL.
 - [ ] **Step 3:** Implement HyprCore, then the app parts.
 - [ ] **Step 4:** Filter and full runs PASS; build with zero warnings; install. Live checks: General tab shows each row's current value matching `defaults read com.apple.WindowManager`; turn Launch at login on and off and check System Settings → General → Login Items; do not press a system-check Fix button on the owner's Mac unless the owner asks.

@@ -9,7 +9,7 @@ import Testing
         ("optionTiling", "com.apple.WindowManager", "EnableTilingOptionAccelerator", false, true, .windowManager),
         ("clickWallpaper", "com.apple.WindowManager", "EnableStandardClickToShowDesktop", false, true, .windowManager),
         ("mruSpaces", "com.apple.dock", "mru-spaces", false, true, .dock),
-        ("separateSpaces", "com.apple.spaces", "spans-displays", true, false, .logout),
+        ("separateSpaces", "com.apple.spaces", "spans-displays", false, false, .logout),
     ]
 
     @Test func everyRowMatchesTheSpecTable() {
@@ -32,11 +32,11 @@ import Testing
         #expect(byID["edgeTiling"]!.isOK(true) == false)
     }
 
-    @Test func separateSpacesWantsSpansDisplaysOn() {
+    @Test func separateSpacesWantsSpansDisplaysOff() {
         let row = SystemCheck.settings.first { $0.id == "separateSpaces" }!
-        #expect(row.desired == true)
-        #expect(row.isOK(nil) == false)
-        #expect(row.isOK(false) == false)
-        #expect(row.isOK(true) == true)
+        #expect(row.desired == false)
+        #expect(row.isOK(nil) == true)
+        #expect(row.isOK(false) == true)
+        #expect(row.isOK(true) == false)
     }
 }

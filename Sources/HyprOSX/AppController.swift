@@ -351,8 +351,11 @@ final class AppController: NSObject, NSApplicationDelegate {
     private func fixAppsSource() {
         let path = configStore.path
         do {
-            let text = try String(contentsOfFile: path, encoding: .utf8)
-            try Data((AppsConfig.sourceLine + "\n" + text).utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+            let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+            let text = try String(contentsOf: url, encoding: .utf8)
+            if !text.contains(AppsConfig.sourceLine) {
+                try Data((AppsConfig.sourceLine + "\n" + text).utf8).write(to: url, options: .atomic)
+            }
         } catch {
             runtimeErrors.removeAll { $0.hasPrefix(Self.appsErrorPrefix) }
             runtimeErrors.append("\(Self.appsErrorPrefix) cannot add the source line to \(path): \(error.localizedDescription)")
