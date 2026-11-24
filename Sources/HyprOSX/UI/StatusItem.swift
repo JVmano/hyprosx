@@ -31,6 +31,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
     var onGrantAccessibility: () -> Void = {}
     var onAppMode: (String, AppMode) -> Void = { _, _ in }
     var onSettings: (() -> Void)?
+    var onErrors: ([String]) -> Void = { _ in }
 
     override init() {
         super.init()
@@ -42,6 +43,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
 
     func update() {
         let s = state()
+        onErrors(s.errors)
         let font = NSFont.menuBarFont(ofSize: 0)
         let lock = s.secureInputApp == nil ? "" : " 🔒"
         let title = NSMutableAttributedString(string: (s.trusted ? s.title : "HyprOSX ⚠︎") + lock, attributes: [.font: font])
@@ -110,7 +112,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
         return item
     }
 
-    private static func oneLine(_ text: String) -> String {
+    static func oneLine(_ text: String) -> String {
         let flat = text.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
         return flat.count > errorWidth ? String(flat.prefix(errorWidth)) + "…" : flat
     }

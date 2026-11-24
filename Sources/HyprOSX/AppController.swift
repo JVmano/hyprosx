@@ -18,6 +18,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let borders = BorderWindows()
     private let dims = DimWindows()
     private var status: StatusItem!
+    private let banner = ErrorBanner()
     private var world: World?
     private var tracker: AppTracker!
     private var executor: EffectExecutor!
@@ -63,6 +64,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             if let dir = self?.configStore.directory { NSWorkspace.shared.open(URL(fileURLWithPath: dir)) }
         }
         status.onTogglePause = { [weak self] in self?.togglePause() }
+        status.onErrors = { [weak self] errors in self?.banner.update(errors) }
         status.onAppMode = { [weak self] bundleID, mode in self?.setAppMode(mode, bundleID: bundleID) }
         status.onGrantAccessibility = {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
