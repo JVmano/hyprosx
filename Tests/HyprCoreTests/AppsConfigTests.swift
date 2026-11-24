@@ -91,6 +91,23 @@ windowrule = float on, match:class com\\.runningwithcrayons\\.Alfred
         #expect(AppsConfig.parse(out).mode(of: "com.foo.bar-baz+1") == .float)
     }
 
+    @Test func linesWithExtraClausesStayUnrecognized() {
+        let float = "windowrule = float on, match:class com\\.a\\.b, match:title foo"
+        let tile = "windowrule = tile on, match:class com\\.a\\.b, match:title foo, match:modal false"
+        let c = AppsConfig.parse(float + "\n" + tile + "\n")
+        #expect(c.modes.isEmpty)
+        let out = c.render(names: [:])
+        #expect(out.contains(float + "\n"))
+        #expect(out.contains(tile + "\n"))
+    }
+
+    @Test func parsesAWorkspaceLine() {
+        let x = "windowrule = float on, match:class .*\nwindowrule = workspace 2 silent, match:class com\\.a\\.b\n"
+        let c = AppsConfig.parse(x)
+        #expect(c.workspaces["com.a.b"] == "2")
+        #expect(c.render(names: [:]) == x)
+    }
+
     @Test func theRenderedFileLoadsWithoutDiagnostics() {
         var c = AppsConfig.parse(ownerFile)
         c.setMode(.ignore, for: "com.raycast.macos")

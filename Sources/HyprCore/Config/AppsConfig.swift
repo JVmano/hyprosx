@@ -84,7 +84,8 @@ public struct AppsConfig: Equatable, Sendable {
             else if character == "\\" { escaped = true }
             else { id.append(character) }
         }
-        guard !escaped, !id.isEmpty, NSRegularExpression.escapedPattern(for: id) == pattern else { return nil }
+        guard !escaped, !id.isEmpty, !id.contains(where: { $0.isWhitespace || $0 == "," }),
+              NSRegularExpression.escapedPattern(for: id) == pattern else { return nil }
         return id
     }
 
