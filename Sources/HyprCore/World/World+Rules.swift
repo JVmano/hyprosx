@@ -48,6 +48,7 @@ extension World {
         ignoredSnapshots[id] = WindowSnapshot(id: id, pid: w.pid, bundleID: w.bundleID, appName: w.appName, title: w.title,
                                               frame: frame, kind: w.isModal ? .dialog : .normal)
         if w.isParked { emit(.restoreFrame(pid: w.pid, id: id, frame: frame)) }
+        unhideIfHidden(w.pid)
     }
 
     public func ruleReason(_ id: WindowID) -> String {

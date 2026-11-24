@@ -53,6 +53,7 @@ final class AXAppThread {
     private var errors = 0
     private var screenSizes: [Size] = []
     private var pruneQueued = false
+    private var hidden = false
 
     init(pid: pid_t, bundleID: String, appName: String, isAccessory: Bool, onEvent: @escaping (AXAppEvent) -> Void) {
         self.pid = pid
@@ -154,7 +155,16 @@ final class AXAppThread {
 
     func rescan() { perform { [weak self] in self?.scan() } }
 
+    func setHidden(_ on: Bool) {
+        lock.lock()
+        hidden = on
+        lock.unlock()
+    }
+
+    private var isHidden: Bool { lock.lock(); defer { lock.unlock() }; return hidden }
+
     func prune() {
+        guard !isHidden else { return }
         lock.lock()
         let queued = pruneQueued
         pruneQueued = true
@@ -165,7 +175,7 @@ final class AXAppThread {
             self.lock.lock()
             self.pruneQueued = false
             self.lock.unlock()
-            for id in Array(self.windows.keys) where !AX.windowExists(id) { self.forget(id) }
+            self.pruneClosed()
         }
         guard !ran else { return }
         lock.lock()
@@ -206,6 +216,7 @@ final class AXAppThread {
     }
 
     private func pruneClosed() {
+        guard !isHidden else { return }
         for id in Array(windows.keys) where !AX.windowExists(id) { forget(id) }
     }
 

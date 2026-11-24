@@ -11,6 +11,7 @@ public final class World {
     public internal(set) var focusedWindow: WindowID?
     public internal(set) var focusHistory: [WindowID] = []
     public internal(set) var submap = ""
+    public internal(set) var hiddenApps: Set<Int32> = []
     public var cursor = Point(x: 1e9, y: 1e9)
     public var isStartingUp = false
     var lastKnownMonitors: [MonitorInfo] = []
@@ -54,8 +55,10 @@ public final class World {
         case .windowResumed(let id): resume(id)
         case .appHidden(let pid, let byUser): appHidden(pid, byUser: byUser)
         case .appUnhidden(let pid):
+            hiddenApps.remove(pid)
             for id in windowIDs(ofApp: pid) where windows[id]?.suspended == .appHidden { resume(id) }
         case .appTerminated(let pid):
+            hiddenApps.remove(pid)
             ignoredSnapshots = ignoredSnapshots.filter { $0.value.pid != pid }
             for id in windowIDs(ofApp: pid) { removeWindow(id) }
         case .windowTitleChanged(let id, let title, let early): retitle(id, title, early: early)
@@ -90,6 +93,7 @@ public final class World {
         var frames: [FrameChange] = []
         var parks: [ParkRequest] = []
         var others: [Effect] = []
+        var unhides: [Effect] = []
         var status = false, save = false
         for e in effects {
             switch e {
@@ -107,11 +111,12 @@ public final class World {
                 }
             case .statusChanged: status = true
             case .saveState: save = true
+            case .unhideApp: if !unhides.contains(e) { unhides.append(e) }
             default: others.append(e)
             }
         }
         effects = []
-        var out: [Effect] = []
+        var out = unhides
         if !frames.isEmpty { out.append(.setFrames(frames)) }
         if !parks.isEmpty { out.append(.park(parks)) }
         out += others
@@ -241,6 +246,7 @@ public final class World {
                     guard var w = windows[id] else { continue }
                     let stale = w.appliedFrame.map { !$0.isClose(to: frame) } ?? true
                     if w.isParked || stale {
+                        unhideIfHidden(w.pid)
                         changes.append(FrameChange(id: id, frame: frame, reason: id == opened ? .open : reason))
                         w.appliedFrame = frame
                         w.refitTarget = nil

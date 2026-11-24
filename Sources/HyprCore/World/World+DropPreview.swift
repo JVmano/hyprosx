@@ -19,6 +19,7 @@ extension World {
         copy.focusedWindow = focusedWindow
         copy.focusHistory = focusHistory
         copy.submap = submap
+        copy.hiddenApps = hiddenApps
         copy.cursor = cursor
         copy.isStartingUp = isStartingUp
         copy.lastKnownMonitors = lastKnownMonitors

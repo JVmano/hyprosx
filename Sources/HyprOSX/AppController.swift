@@ -7,6 +7,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     static let version = "0.1.0"
     private static let startupTimeout: TimeInterval = 2
     private static let quitFlushSeconds: TimeInterval = 1
+    private static let hideParkedDelay: TimeInterval = 1.5
 
     private let log = Logger(subsystem: "dev.hyprosx", category: "app")
     private let configStore = ConfigStore()
@@ -36,6 +37,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var startupWindows: [WindowSnapshot] = []
     private var startupEvents: [PlatformEvent] = []
     private var startupFocus: PlatformEvent?
+    private var hideParkedWork: DispatchWorkItem?
     private var dragPending = false
     private var delayedPending = false
     private var handlingSocket = false
@@ -83,8 +85,8 @@ final class AppController: NSObject, NSApplicationDelegate {
         guard isSetUp, let world else { return }
         if !paused {
             motion.stopAll()
-            execute(world.releaseParked())
             tracker.unhideAllHiddenByUs()
+            execute(world.releaseParked())
             saveStateNow()
         }
         runExec(world.config.execShutdown)
@@ -118,6 +120,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             self?.mouseUp.arm()
         }
         tracker.onInitialScanDone = { [weak self] in self?.finishStartup() }
+        tracker.onActivated = { [weak self] in self?.scheduleHideParked() }
         motion = MotionEngine(thread: { [weak self] id in
             self?.world?.windows[id].flatMap { self?.tracker.threads[$0.pid] }
         }, world: { [weak self] in self?.world })
@@ -307,9 +310,11 @@ final class AppController: NSObject, NSApplicationDelegate {
         guard let world else { return }
         mouseTap.stop()
         dropPreview.hide()
+        hideParkedWork?.cancel()
+        hideParkedWork = nil
         motion.stopAll()
-        execute(world.releaseParked())
         tracker.unhideAllHiddenByUs()
+        execute(world.releaseParked())
         saveStateNow()
         hotkeys.deactivate()
         mouseUp.disarm()
@@ -350,6 +355,8 @@ final class AppController: NSObject, NSApplicationDelegate {
         switch event {
         case .windowDisappeared(let id): motion.cancel(id)
         case .appTerminated(let pid): for w in world.windows.values where w.pid == pid { motion.cancel(w.id) }
+        case .windowFrameChanged(let id, _, _) where motion.isMoving(id) && world.windows[id]?.isFloating == true:
+            return
         case .windowFrameChanged(let id, let frame, userDriven: true) where motion.isMoving(id):
             event = .windowFrameChanged(id, frame, userDriven: false)
         case .windowFrameChanged(let id, let frame, _) where !motion.isMoving(id):
@@ -359,6 +366,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         world.cursor = Screens.cursor()
         execute(world.handle(event))
         switch event {
+        case .windowDisappeared: scheduleHideParked()
         case .windowFrameChanged(let id, let frame, userDriven: true):
             updateDropPreview()
             borders.move(id, frame)
@@ -433,6 +441,18 @@ final class AppController: NSObject, NSApplicationDelegate {
         guard !effects.isEmpty else { return }
         executor.execute(effects)
         decorate()
+        if effects.contains(where: { if case .park = $0 { return true } else { return false } }) { scheduleHideParked() }
+    }
+
+    private func scheduleHideParked() {
+        hideParkedWork?.cancel()
+        guard world != nil, !paused else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let world = self.world, !self.paused, !self.collecting else { return }
+            self.execute(world.hideParkedApps(frontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier))
+        }
+        hideParkedWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.hideParkedDelay, execute: work)
     }
 
     private func decorate() {

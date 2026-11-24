@@ -9,6 +9,7 @@ final class AppTracker {
     var onDelayedRegistration: () -> Void = {}
     var onDragStarted: () -> Void = {}
     var onInitialScanDone: () -> Void = {}
+    var onActivated: () -> Void = {}
     var screenSizes: [Size] = [] {
         didSet { threads.values.forEach { $0.updateScreenSizes(screenSizes) } }
     }
@@ -110,6 +111,7 @@ final class AppTracker {
     }
 
     private func activated(_ app: NSRunningApplication) {
+        defer { onActivated() }
         pruneAll(except: app.processIdentifier)
         if let thread = threads[app.processIdentifier] {
             thread.rescan()
@@ -125,23 +127,34 @@ final class AppTracker {
     }
 
     private func hidden(_ app: NSRunningApplication) {
-        guard threads[app.processIdentifier] != nil else { return }
+        guard let thread = threads[app.processIdentifier] else { return }
+        thread.setHidden(true)
         onEvent(.appHidden(pid: app.processIdentifier, byUser: !hiddenByUs.contains(app.processIdentifier)))
     }
 
     private func unhidden(_ app: NSRunningApplication) {
         hiddenByUs.remove(app.processIdentifier)
-        guard threads[app.processIdentifier] != nil else { return }
+        guard let thread = threads[app.processIdentifier] else { return }
+        thread.setHidden(false)
+        thread.rescan()
         onEvent(.appUnhidden(pid: app.processIdentifier))
     }
 
     func hide(_ pid: pid_t) {
+        guard let app = NSRunningApplication(processIdentifier: pid) else { return }
         hiddenByUs.insert(pid)
-        if NSRunningApplication(processIdentifier: pid)?.hide() != true { hiddenByUs.remove(pid) }
+        threads[pid]?.setHidden(true)
+        app.hide()
     }
 
     func unhide(_ pid: pid_t) {
-        NSRunningApplication(processIdentifier: pid)?.unhide()
+        guard let app = NSRunningApplication(processIdentifier: pid) else { return }
+        if app.isHidden {
+            app.unhide()
+            return
+        }
+        hiddenByUs.remove(pid)
+        threads[pid]?.setHidden(false)
     }
 
     func unhideAllHiddenByUs() {

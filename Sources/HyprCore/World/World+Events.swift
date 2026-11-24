@@ -46,7 +46,11 @@ extension World {
     }
 
     func appHidden(_ pid: Int32, byUser: Bool) {
-        if byUser && config.macos.unhideHiddenApps {
+        if !byUser {
+            if !hiddenApps.contains(pid) { emit(.unhideApp(pid)) }
+            return
+        }
+        if config.macos.unhideHiddenApps {
             emit(.unhideApp(pid))
             return
         }
