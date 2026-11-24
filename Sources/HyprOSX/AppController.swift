@@ -9,6 +9,8 @@ final class AppController: NSObject, NSApplicationDelegate {
     private static let quitFlushSeconds: TimeInterval = 1
     private static let hideParkedDelay: TimeInterval = 1.5
     private static let appsErrorPrefix = "apps.conf:"
+    private static let notSourcedPrefix = "apps.conf is not sourced"
+    private static let hintShownKey = "systemCheckHintShown"
 
     private let log = Logger(subsystem: "dev.hyprosx", category: "app")
     private let configStore = ConfigStore()
@@ -19,7 +21,8 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let dims = DimWindows()
     private var status: StatusItem!
     private let banner = ErrorBanner()
-    private lazy var settings = SettingsWindow { [unowned self] in makeAppsModel() }
+    private lazy var settings = SettingsWindow(makeApps: { [unowned self] in makeAppsModel() },
+                                              makeGeneral: { [unowned self] in makeGeneralModel() })
     private var world: World?
     private var tracker: AppTracker!
     private var executor: EffectExecutor!
@@ -35,6 +38,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var isSetUp = false
     private var socketStarted = false
     private var paused = false
+    private var systemHint = false
     private var ranExecOnce = false
     private var collecting = false
     private var startupGeneration = 0
@@ -68,8 +72,11 @@ final class AppController: NSObject, NSApplicationDelegate {
         status.onErrors = { [weak self] errors in self?.banner.update(errors) }
         status.onAppMode = { [weak self] bundleID, mode in self?.setAppMode(mode, bundleID: bundleID) }
         status.onSettings = { [weak self] in self?.settings.show(tab: .apps) }
-        status.onGrantAccessibility = {
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+        status.onGrantAccessibility = { [weak self] in self?.openAccessibilitySettings() }
+        status.onSystemHint = { [weak self] in self?.settings.show(tab: .general) }
+        status.onHintSeen = { [weak self] in
+            UserDefaults.standard.set(true, forKey: Self.hintShownKey)
+            self?.systemHint = false
         }
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         if AXIsProcessTrustedWithOptions(options) {
@@ -221,6 +228,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         runExec(world.config.exec)
         scheduleSave()
+        systemHint = !UserDefaults.standard.bool(forKey: Self.hintShownKey) && SystemCheck.settings.contains { !$0.isOK(SystemPreferences.value($0)) }
         status.update()
     }
 
@@ -321,6 +329,37 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     func setNewWindowsFloat(_ on: Bool) {
         updateApps { $0.newWindowsFloat = on; return true }
+    }
+
+    private func openAccessibilitySettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    private func makeGeneralModel() -> GeneralModel {
+        GeneralModel(
+            configFolder: configStore.directory,
+            notSourced: { [weak self] in self?.configErrors.contains { $0.message.hasPrefix(Self.notSourcedPrefix) } ?? false },
+            onOpenAccessibility: { [weak self] in self?.openAccessibilitySettings() },
+            onOpenFolder: { [weak self] in
+                if let dir = self?.configStore.directory { NSWorkspace.shared.open(URL(fileURLWithPath: dir)) }
+            },
+            onReload: { [weak self] in self?.reloadConfig() },
+            onFixSource: { [weak self] in self?.fixAppsSource() }
+        )
+    }
+
+    private func fixAppsSource() {
+        let path = configStore.path
+        do {
+            let text = try String(contentsOfFile: path, encoding: .utf8)
+            try Data((AppsConfig.sourceLine + "\n" + text).utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+        } catch {
+            runtimeErrors.removeAll { $0.hasPrefix(Self.appsErrorPrefix) }
+            runtimeErrors.append("\(Self.appsErrorPrefix) cannot add the source line to \(path): \(error.localizedDescription)")
+            status.update()
+            return
+        }
+        reloadConfig()
     }
 
     private func makeAppsModel() -> AppsModel {
@@ -612,7 +651,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         let name = current.flatMap { world.workspaces[$0]?.name } ?? "-"
         let front = frontAppState(world)
         return StatusState(title: paused ? "\(name) ⏸" : name, trusted: true, paused: paused, workspaces: workspaces, errors: allErrors,
-                           frontApp: front?.app, reason: front?.reason, secureInputApp: secureInputApp())
+                           frontApp: front?.app, reason: front?.reason, secureInputApp: secureInputApp(), systemHint: systemHint)
     }
 
     private func secureInputApp() -> String? {

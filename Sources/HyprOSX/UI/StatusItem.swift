@@ -16,6 +16,7 @@ struct StatusState {
     var frontApp: (name: String, bundleID: String, mode: AppMode)?
     var reason: String?
     var secureInputApp: String?
+    var systemHint = false
 }
 
 final class StatusItem: NSObject, NSMenuDelegate {
@@ -31,6 +32,9 @@ final class StatusItem: NSObject, NSMenuDelegate {
     var onGrantAccessibility: () -> Void = {}
     var onAppMode: (String, AppMode) -> Void = { _, _ in }
     var onSettings: (() -> Void)?
+    var onSystemHint: () -> Void = {}
+    var onHintSeen: () -> Void = {}
+    private var hintShown = false
     var onErrors: ([String]) -> Void = { _ in }
 
     override init() {
@@ -58,6 +62,11 @@ final class StatusItem: NSObject, NSMenuDelegate {
         let s = state()
         menu.removeAllItems()
         menu.autoenablesItems = false
+        hintShown = s.systemHint
+        if s.systemHint {
+            menu.addItem(entry("macOS settings conflict with tiling: open Settings", #selector(openSystemHint)))
+            menu.addItem(.separator())
+        }
         if let app = s.secureInputApp {
             menu.addItem(info("Secure Input is on (\(app)): keybinds are blocked"))
             menu.addItem(.separator())
@@ -102,6 +111,12 @@ final class StatusItem: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Quit HyprOSX", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
+    func menuDidClose(_ menu: NSMenu) {
+        guard hintShown else { return }
+        hintShown = false
+        onHintSeen()
+    }
+
     private static func label(_ mode: AppMode) -> String {
         mode == .standard ? "Default" : mode.rawValue.capitalized
     }
@@ -129,6 +144,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
         guard let pair = sender.representedObject as? [String], pair.count == 2, let mode = AppMode(rawValue: pair[1]) else { return }
         onAppMode(pair[0], mode)
     }
+    @objc private func openSystemHint() { onSystemHint() }
     @objc private func openSettings() { onSettings?() }
     @objc private func reload() { onReload() }
     @objc private func openFolder() { onOpenConfigFolder() }
