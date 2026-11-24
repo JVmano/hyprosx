@@ -8,9 +8,9 @@ private func appsConfig(_ apps: String, _ main: String = "") -> Config {
     return ConfigBuilder.build(entries).config
 }
 
-private func appsWorld(_ apps: String = "", _ main: String = "") -> World {
+private func appsWorld(_ apps: String = "", _ main: String = "", monitors: [MonitorInfo] = [laptop]) -> World {
     let w = World(config: appsConfig(apps, main))
-    _ = w.handle(.monitorsChanged([laptop]))
+    _ = w.handle(.monitorsChanged(monitors))
     return w
 }
 
@@ -153,5 +153,35 @@ private func restores(_ effects: [Effect]) -> [WindowID: Rect] {
         #expect(w.ruleReason(1) == "floating: toggled by hand")
         _ = w.handle(.windowAppeared(snap(4, app: "Zen", bundle: "app.zen", pid: 300)))
         #expect(w.ruleReason(4) == "tiled: default")
+    }
+
+    @Test func flippingTheNewWindowsPolicyLeavesOpenWindowsAlone() {
+        var apps = AppsConfig()
+        let floatAll = apps.render(names: [:])
+        apps.newWindowsFloat = false
+        let tileAll = apps.render(names: [:])
+        let w = appsWorld(floatAll)
+        _ = w.handle(.windowAppeared(snap(1)))
+        _ = w.handle(.windowAppeared(snap(2, app: "Zen", bundle: "app.zen", pid: 200)))
+        _ = w.run(.floating(.toggle, .address(2)))
+        #expect(w.windows[1]?.isFloating == true)
+        #expect(w.windows[2]?.isFloating == false)
+        _ = w.reload(appsConfig(tileAll))
+        #expect(w.windows[1]?.isFloating == true)
+        #expect(w.windows[2]?.isFloating == false)
+        _ = w.handle(.windowAppeared(snap(3, app: "Calc", bundle: "com.apple.calculator", pid: 300)))
+        #expect(w.windows[3]?.isFloating == false)
+    }
+
+    @Test func anUnignoredWindowReturnsToTheMonitorItSitsOn() {
+        let onUltrawide = Rect(x: 2000, y: 200, width: 600, height: 400)
+        let w = appsWorld(ignoreGhostty, monitors: [laptop, ultrawide])
+        _ = w.handle(.windowAppeared(snap(1, frame: onUltrawide)))
+        #expect(w.windows[1] == nil)
+        #expect(w.focusedMonitor == 0)
+        _ = w.reload(appsConfig(""))
+        let ws = w.windows[1].flatMap { w.workspaces[$0.workspace] }
+        #expect(ws?.monitor == 1)
+        #expect(w.focusedMonitor == 0)
     }
 }

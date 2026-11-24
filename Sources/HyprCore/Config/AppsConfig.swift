@@ -18,6 +18,16 @@ public struct AppsConfig: Equatable, Sendable {
         (.ignore, "windowrule = ignore on, match:class "),
     ]
 
+    private static let policyRules: [WindowRule] = [floatPolicy, tilePolicy].compactMap { line in
+        let value = String(line.dropFirst("windowrule = ".count))
+        return WindowRuleParser.parse(keyword: "windowrule", value: value, location: SourceLocation(file: "", line: 0)).rule
+    }
+
+    /// True when `rule` is the catch-all "New windows" policy line that `render` writes.
+    public static func isNewWindowsPolicy(_ rule: WindowRule) -> Bool {
+        policyRules.contains { $0.matchers == rule.matchers && $0.effects == rule.effects }
+    }
+
     public var newWindowsFloat = true
     public private(set) var modes: [String: AppMode] = [:]
     public private(set) var workspaces: [String: String] = [:]

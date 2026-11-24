@@ -2,7 +2,7 @@ import Foundation
 
 extension World {
     static func appsRules(_ rules: [WindowRule]) -> [WindowRule] {
-        rules.filter { ($0.location.file as NSString).lastPathComponent == "apps.conf" }
+        rules.filter { ($0.location.file as NSString).lastPathComponent == "apps.conf" && !AppsConfig.isNewWindowsPolicy($0) }
     }
 
     func applyChangedRules(from old: Config) {

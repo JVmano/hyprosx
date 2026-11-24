@@ -413,7 +413,7 @@ public final class World {
 
     func addWindow(_ s: WindowSnapshot, takingFocus: Bool = true) {
         guard windows[s.id] == nil, ignoredSnapshots[s.id] == nil, let first = monitors.first else { return }
-        let homeMonitor = isStartingUp ? (monitorID(containing: s.frame.center) ?? focusedMonitor) : focusedMonitor
+        let homeMonitor = isStartingUp || !takingFocus ? (monitorID(containing: s.frame.center) ?? focusedMonitor) : focusedMonitor
         var target = activeWorkspace[homeMonitor] ?? ensureWorkspace(lowestUnusedID(), monitor: homeMonitor)
         var w = ManagedWindow(id: s.id, pid: s.pid, bundleID: s.bundleID, appName: s.appName, title: s.title, initialTitle: s.title,
                               isModal: s.kind == .dialog, workspace: target, isFloating: s.kind == .dialog, floatingFrame: s.frame,
