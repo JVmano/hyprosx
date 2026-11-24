@@ -85,10 +85,10 @@ windowrule = float on, match:class com\\.runningwithcrayons\\.Alfred
 
     @Test func bundleIDsWithRegexCharactersRoundTrip() {
         var c = AppsConfig.parse("")
-        c.setMode(.float, for: "com.foo.bar-baz+1")
+        c.setMode(.float, for: "com.foo.bar-baz_1")
         let out = c.render(names: [:])
-        #expect(out.contains("match:class com\\.foo\\.bar-baz\\+1\n"))
-        #expect(AppsConfig.parse(out).mode(of: "com.foo.bar-baz+1") == .float)
+        #expect(out.contains("match:class com\\.foo\\.bar-baz_1\n"))
+        #expect(AppsConfig.parse(out).mode(of: "com.foo.bar-baz_1") == .float)
     }
 
     @Test func linesWithExtraClausesStayUnrecognized() {
@@ -116,6 +116,40 @@ windowrule = float on, match:class com\\.runningwithcrayons\\.Alfred
         let parsed = parser.parse(text: c.render(names: [:]), path: "/apps.conf")
         #expect(parsed.diagnostics.isEmpty)
         #expect(ConfigBuilder.build(parsed.entries).diagnostics.isEmpty)
+    }
+
+    @Test func unsafeBundleIDsAreRefused() {
+        var c = AppsConfig.parse(ownerFile)
+        let before = c.render(names: [:])
+        for id in ["com.x\nexec = open -a Calculator", "com x", "com.x,y", "", "com.x\r", "com.é"] {
+            let mode = c.setMode(.ignore, for: id), workspace = c.setWorkspace("2", for: id)
+            #expect(!mode && !workspace)
+        }
+        #expect(c == AppsConfig.parse(ownerFile))
+        #expect(c.render(names: [:]) == before)
+    }
+
+    @Test func unsafeWorkspacesAreRefused() {
+        var c = AppsConfig.parse(ownerFile)
+        let before = c.render(names: [:])
+        for workspace in ["2\nexec = x", "2,3", "0", "-1", "", "special:", "name:a b", "name:", "2 silent", "foo", "１"] {
+            let accepted = c.setWorkspace(workspace, for: "com.foo.bar")
+            #expect(!accepted)
+        }
+        #expect(c.render(names: [:]) == before)
+    }
+
+    @Test func safeIDsAndWorkspacesStillWork() {
+        var c = AppsConfig.parse("")
+        let tiled = c.setMode(.tile, for: "com.foo.bar-baz_1")
+        #expect(tiled)
+        for workspace in ["1", "10", "special", "special:term", "name:Mail_2", nil, "name:web-1"] as [String?] {
+            let accepted = c.setWorkspace(workspace, for: "com.foo.bar-baz_1")
+            #expect(accepted)
+        }
+        let again = AppsConfig.parse(c.render(names: [:]))
+        #expect(again.mode(of: "com.foo.bar-baz_1") == .tile)
+        #expect(again.workspaces["com.foo.bar-baz_1"] == "name:web-1")
     }
 
     @Test func theTilePolicyLeavesDialogsFloating() {

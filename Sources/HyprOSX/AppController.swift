@@ -315,11 +315,15 @@ final class AppController: NSObject, NSApplicationDelegate {
         updateApps { $0.setWorkspace(workspace, for: bundleID) }
     }
 
-    private func updateApps(_ change: (inout AppsConfig) -> Void) {
+    private func updateApps(_ change: (inout AppsConfig) -> Bool) {
         runtimeErrors.removeAll { $0.hasPrefix(Self.appsErrorPrefix) }
         do {
             var config = try appsFile.read()
-            change(&config)
+            guard change(&config) else {
+                runtimeErrors.append("\(Self.appsErrorPrefix) refused an unsafe bundle id or workspace")
+                status.update()
+                return
+            }
             try appsFile.write(config, names: appNames(Set(config.modes.keys).union(config.workspaces.keys)))
         } catch {
             runtimeErrors.append("\(Self.appsErrorPrefix) \(error.localizedDescription)")

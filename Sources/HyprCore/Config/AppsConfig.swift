@@ -28,12 +28,38 @@ public struct AppsConfig: Equatable, Sendable {
 
     public func mode(of bundleID: String) -> AppMode { modes[bundleID] ?? .standard }
 
-    public mutating func setMode(_ mode: AppMode, for bundleID: String) {
+    @discardableResult
+    public mutating func setMode(_ mode: AppMode, for bundleID: String) -> Bool {
+        guard Self.isSafeBundleID(bundleID) else { return false }
         modes[bundleID] = mode == .standard ? nil : mode
+        return true
     }
 
-    public mutating func setWorkspace(_ workspace: String?, for bundleID: String) {
+    @discardableResult
+    public mutating func setWorkspace(_ workspace: String?, for bundleID: String) -> Bool {
+        guard Self.isSafeBundleID(bundleID), workspace.map(Self.isSafeWorkspace) ?? true else { return false }
         workspaces[bundleID] = workspace
+        return true
+    }
+
+    private static func isSafeBundleID(_ id: String) -> Bool {
+        !id.isEmpty && id.utf8.allSatisfy { isNameByte($0) || $0 == UInt8(ascii: ".") }
+    }
+
+    private static func isSafeWorkspace(_ workspace: String) -> Bool {
+        if workspace == "special" { return true }
+        if let number = Int(workspace), number > 0, workspace.utf8.allSatisfy({ isDigit($0) }) { return true }
+        for prefix in ["special:", "name:"] where workspace.hasPrefix(prefix) {
+            let rest = workspace.dropFirst(prefix.count)
+            return !rest.isEmpty && rest.utf8.allSatisfy(isNameByte)
+        }
+        return false
+    }
+
+    private static func isDigit(_ byte: UInt8) -> Bool { byte >= 48 && byte <= 57 }
+
+    private static func isNameByte(_ byte: UInt8) -> Bool {
+        isDigit(byte) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == UInt8(ascii: "-") || byte == UInt8(ascii: "_")
     }
 
     public static func parse(_ text: String) -> AppsConfig {
