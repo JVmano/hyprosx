@@ -53,7 +53,6 @@ These are the binds in `config/owner/hyprland.conf`. `⌥` is Option (`ALT` in t
 | `⌥ ⇧ S` | Move the window to the special workspace |
 | `⌥ ⇧ ;` | Reload the config |
 | `⌃ ⌘ 1` / `2` / `3` | Place the window in the left / center / right third |
-| `⌃ ⌘ C` | Put the focused window in a center column (49% wide) |
 | `⌃ ⌥ ←` / `→` | Place the window in the left / right half |
 | `⌃ ⌥` + left drag | Move the window |
 | `⌃ ⌥` + right drag | Resize the window |
