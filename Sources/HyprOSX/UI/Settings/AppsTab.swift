@@ -3,14 +3,17 @@ import HyprCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-private struct WorkspaceTarget: Identifiable {
+private struct EditTarget: Identifiable {
+    enum Field { case mode, workspace }
+
     let id: String
+    let field: Field
 }
 
 struct AppsTab: View {
     @ObservedObject var model: AppsModel
     let query: String
-    @State private var editing: WorkspaceTarget?
+    @State private var editing: EditTarget?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -29,7 +32,7 @@ struct AppsTab: View {
             .scrollDisabled(true)
             .fixedSize(horizontal: false, vertical: true)
             List(rows) { row in
-                AppRowView(row: row, model: model) { editing = WorkspaceTarget(id: row.bundleID) }
+                AppRowView(row: row) { editing = EditTarget(id: row.bundleID, field: $0) }
             }
             .listStyle(.inset)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: rows.map(\.id))
@@ -43,7 +46,10 @@ struct AppsTab: View {
             .padding(12)
         }
         .popover(item: $editing, arrowEdge: .bottom) { target in
-            WorkspacePicker(model: model, bundleID: target.id) { editing = nil }
+            switch target.field {
+            case .mode: ModePicker(model: model, bundleID: target.id) { editing = nil }
+            case .workspace: WorkspacePicker(model: model, bundleID: target.id) { editing = nil }
+            }
         }
     }
 
@@ -81,10 +87,29 @@ private struct WorkspacePicker: View {
     }
 }
 
+private struct ModePicker: View {
+    @ObservedObject var model: AppsModel
+    let bundleID: String
+    let done: () -> Void
+
+    var body: some View {
+        Picker("Mode", selection: Binding(get: { model.rows.first { $0.bundleID == bundleID }?.mode ?? .standard },
+                                         set: { model.setMode($0, for: bundleID); done() })) {
+            ForEach(AppMode.allCases, id: \.self) { Text($0.label).tag($0) }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+        .padding(8)
+    }
+}
+
+private extension AppMode {
+    var label: String { self == .standard ? "Default" : rawValue.capitalized }
+}
+
 private struct AppRowView: View {
     let row: AppRow
-    let model: AppsModel
-    let editWorkspace: () -> Void
+    let edit: (EditTarget.Field) -> Void
 
     var body: some View {
         HStack(spacing: 10) {
@@ -94,12 +119,10 @@ private struct AppRowView: View {
                 Text(row.bundleID).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Picker("Mode", selection: Binding(get: { row.mode }, set: { model.setMode($0, for: row.bundleID) })) {
-                ForEach(AppMode.allCases, id: \.self) { Text($0 == .standard ? "Default" : $0.rawValue.capitalized).tag($0) }
-            }
-            .labelsHidden()
-            .frame(width: 100)
-            Button(row.workspace.map { "Workspace \($0)" } ?? "Any workspace", action: editWorkspace)
+            Button(row.mode.label) { edit(.mode) }
+                .buttonStyle(.borderless)
+                .frame(width: 100)
+            Button(row.workspace.map { "Workspace \($0)" } ?? "Any workspace") { edit(.workspace) }
                 .buttonStyle(.borderless)
                 .frame(width: 150)
         }
