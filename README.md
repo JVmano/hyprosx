@@ -8,7 +8,7 @@ I used to use [AeroSpace](https://github.com/nikitabobko/AeroSpace), but the lac
 
 ## Usage
 
-Requirements: macOS 14 or later and Xcode (Swift 6 toolchain).
+Requirements: macOS 26 or later and Xcode (Swift 6.2 or later toolchain).
 
 ```sh
 scripts/build-app.sh --install
