@@ -40,6 +40,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var socketStarted = false
     private var paused = false
     private var hotkeysSuspended = false
+    private weak var keybindsModel: KeybindsModel?
     private var systemHint = false
     private var ranExecOnce = false
     private var collecting = false
@@ -210,6 +211,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         tracker.start()
         status.update()
+        keybindsModel?.refresh()
     }
 
     private func finishStartup() {
@@ -322,6 +324,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         applyConfig(diagnostics)
         if runsExec { runExec(world.config.exec) }
         status.update()
+        keybindsModel?.refresh()
     }
 
     var isPaused: Bool { paused }
@@ -418,7 +421,18 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
 
     private func makeKeybindsModel() -> KeybindsModel {
-        KeybindsModel()
+        let model = KeybindsModel(
+            binds: { [weak self] in self?.loadedBinds ?? [] },
+            isPaused: { [weak self] in self?.isPaused ?? true },
+            suspend: { [weak self] in self?.suspendHotkeys() },
+            resume: { [weak self] in self?.resumeHotkeys() },
+            save: { [weak self] bind, line, modifiers, keyCode in
+                self?.updateBind(bind, expectedLine: line, modifiers: modifiers, keyCode: keyCode) ?? .refused("HyprOSX is not running")
+            },
+            onReload: { [weak self] in self?.reloadConfig() }
+        )
+        keybindsModel = model
+        return model
     }
 
     private func makeAppsModel() -> AppsModel {
@@ -489,6 +503,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         borders.removeAll()
         dims.removeAll()
         status.update()
+        keybindsModel?.refresh()
     }
 
     private func trackerEvent(_ event: PlatformEvent) {
@@ -679,6 +694,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             refreshHotkeys()
             followMouse(world.config.input.followMouse == 1)
             if world.config.misc.disableAutoreload != autoreload { watchConfig() }
+            keybindsModel?.refresh()
         }
         return reply.text
     }

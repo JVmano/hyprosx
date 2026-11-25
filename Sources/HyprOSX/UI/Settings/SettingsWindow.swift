@@ -67,7 +67,7 @@ private struct SettingsView: View {
             AppsTab(model: apps, query: nav.query)
                 .transition(.opacity)
         case .keybinds:
-            Color.clear
+            KeybindsPane(model: keybinds, query: nav.query)
                 .transition(.opacity)
         case .general:
             GeneralTab(model: general)
@@ -86,6 +86,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private var window: NSWindow?
     private var titleObserver: AnyCancellable?
     private var searchItem: NSSearchToolbarItem?
+    private var keybinds: KeybindsModel?
 
     init(makeApps: @escaping () -> AppsModel, makeKeybinds: @escaping () -> KeybindsModel, makeGeneral: @escaping () -> GeneralModel) {
         self.makeApps = makeApps
@@ -98,7 +99,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if let window {
             window.makeKeyAndOrderFront(nil)
         } else {
-            let controller = NSHostingController(rootView: SettingsView(nav: nav, apps: makeApps(), keybinds: makeKeybinds(), general: makeGeneral()))
+            let keybinds = makeKeybinds()
+            self.keybinds = keybinds
+            let controller = NSHostingController(rootView: SettingsView(nav: nav, apps: makeApps(), keybinds: keybinds, general: makeGeneral()))
             controller.sceneBridgingOptions = []
             controller.sizingOptions = []
             let window = NSWindow(contentViewController: controller)
@@ -127,7 +130,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    func windowDidResignKey(_ notification: Notification) {
+        keybinds?.cancelRecording()
+    }
+
     func windowWillClose(_ notification: Notification) {
+        keybinds?.cancelRecording()
+        keybinds = nil
         window?.contentViewController = nil
         window?.delegate = nil
         window = nil
