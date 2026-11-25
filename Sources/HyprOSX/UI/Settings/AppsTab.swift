@@ -122,9 +122,13 @@ private struct AppRowView: View {
             Button(row.mode.label) { edit(.mode) }
                 .buttonStyle(.borderless)
                 .frame(width: 100)
+                .accessibilityLabel("Mode")
+                .accessibilityValue(row.mode.label)
             Button(row.workspace.map { "Workspace \($0)" } ?? "Any workspace") { edit(.workspace) }
                 .buttonStyle(.borderless)
                 .frame(width: 150)
+                .accessibilityLabel("Workspace")
+                .accessibilityValue(row.workspace ?? "Any workspace")
         }
         .padding(.vertical, 2)
     }

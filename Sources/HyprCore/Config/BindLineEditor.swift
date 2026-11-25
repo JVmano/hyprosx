@@ -9,6 +9,12 @@ public enum BindEditError: Error, Equatable, Sendable {
     case lineChanged, fieldsNotFound, wouldNotParse, sameKeys
 }
 
+public struct BindRewrite: Equatable, Sendable {
+    public var text: String
+    public var removedBy: SourceLocation?
+    public init(text: String, removedBy: SourceLocation?) { self.text = text; self.removedBy = removedBy }
+}
+
 /// Rewrites only the MODS and KEY fields of one bind line, keeping every other byte of the file.
 public enum BindLineEditor {
     private struct Fields {
@@ -56,6 +62,40 @@ public enum BindLineEditor {
         return .success(out)
     }
 
+    /// `rewrite`, then one full test load of the config from `mainPath` with the new text in place of the bind's file.
+    /// Refuses with `.wouldNotParse` unless the bind's line loads to the new keys with the same action, flags, description and submap.
+    /// `removedBy` is the later `unbind` line that removes the bind, when the test load finds one.
+    public static func rewrite(fileText: String, bind: Bind, expectedLine: String, modifiers: Modifiers, keyCode: UInt16,
+                               variables: [String: String], mainPath: String, environment: [String: String],
+                               readFile: @escaping (String) -> String?, glob: @escaping (String) -> [String]) -> Result<BindRewrite, BindEditError> {
+        let text: String
+        switch rewrite(fileText: fileText, bind: bind, expectedLine: expectedLine, modifiers: modifiers, keyCode: keyCode, variables: variables) {
+        case .failure(let error): return .failure(error)
+        case .success(let value): text = value
+        }
+        let file = bind.location.file
+        let entries = HyprlangParser(environment: environment, readFile: { $0 == file ? text : readFile($0) }, glob: glob)
+            .parse(path: mainPath).entries
+        let hits = entries.indices.filter { entries[$0].location == bind.location }
+        let loadsRight = !hits.isEmpty && hits.allSatisfy { index in
+            let keyword = entries[index].key.split(separator: ":").last.map(String.init) ?? entries[index].key
+            guard let r = BindParser.parse(keyword: keyword, value: entries[index].value, submap: bind.submap, location: bind.location).bind
+            else { return false }
+            return r.modifiers == modifiers && r.trigger == .key(keyCode) && r.flags == bind.flags && r.dispatcher == bind.dispatcher
+                && r.arguments == bind.arguments && r.description == bind.description
+        }
+        guard loadsRight else { return .failure(.wouldNotParse) }
+        let binds = ConfigBuilder.build(entries).config.binds
+        if binds.contains(where: { $0.location == bind.location && $0.modifiers == modifiers && $0.trigger == .key(keyCode) }) {
+            return .success(BindRewrite(text: text, removedBy: nil))
+        }
+        let removedBy = entries[hits[0]...].first { entry in
+            guard entry.key.split(separator: ":").last == "unbind", let (mods, trigger) = BindParser.parseUnbind(entry.value) else { return false }
+            return mods == modifiers && trigger == .key(keyCode)
+        }?.location
+        return .success(BindRewrite(text: text, removedBy: removedBy))
+    }
+
     /// Modifier names in the canonical order `CTRL ALT CMD SHIFT FN`, separated by spaces.
     public static func modifierText(_ modifiers: Modifiers) -> String {
         let order: [(Modifiers, String)] = [(.control, "CTRL"), (.option, "ALT"), (.command, "CMD"), (.shift, "SHIFT"), (.function, "FN")]
@@ -64,9 +104,14 @@ public enum BindLineEditor {
 
     /// The text of physical line `number` (1-based), without its line ending.
     public static func physicalLine(_ fileText: String, _ number: Int) -> String? {
-        let ranges = lineRanges(fileText)
-        guard number >= 1, number <= ranges.count else { return nil }
-        return String(fileText[ranges[number - 1]])
+        let lines = physicalLines(fileText)
+        guard number >= 1, number <= lines.count else { return nil }
+        return lines[number - 1]
+    }
+
+    /// Every physical line of `fileText`, without line endings, split the same way as `physicalLine`.
+    public static func physicalLines(_ fileText: String) -> [String] {
+        lineRanges(fileText).map { String(fileText[$0]) }
     }
 
     private static func lineRanges(_ text: String) -> [Range<String.Index>] {

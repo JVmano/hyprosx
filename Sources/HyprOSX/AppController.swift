@@ -355,23 +355,32 @@ final class AppController: NSObject, NSApplicationDelegate {
             return .refused(error.localizedDescription)
         }
         let rewritten = BindLineEditor.rewrite(fileText: text, bind: bind, expectedLine: expectedLine, modifiers: modifiers,
-                                               keyCode: keyCode, variables: world.config.variables)
-        let newText: String
+                                               keyCode: keyCode, variables: world.config.variables, mainPath: configStore.path,
+                                               environment: configStore.environment,
+                                               readFile: { try? String(contentsOfFile: $0, encoding: .utf8) }, glob: ConfigLoader.expandGlob)
+        let result: BindRewrite
         switch rewritten {
-        case .success(let value): newText = value
+        case .success(let value): result = value
         case .failure(.lineChanged): return .refused("The line changed after the last load. Reload the config first.")
         case .failure(.fieldsNotFound): return .refused("This line has no keys HyprOSX can change; edit the file.")
         case .failure(.wouldNotParse): return .refused("The new line would not mean the same bind; edit the file.")
         case .failure(.sameKeys): return .refused("These are already the keys of this bind.")
         }
         do {
-            try KeybindsFile.write(newText, to: file)
+            try KeybindsFile.write(result.text, to: file)
         } catch {
             return .refused(error.localizedDescription)
         }
         reloadConfig(manual: true)
         let present = loadedBinds.contains { $0.location == bind.location && $0.modifiers == modifiers && $0.trigger == .key(keyCode) }
-        return present ? .saved : .savedButMissing("Saved, but a later line removes this bind")
+        if present { return .saved }
+        let line = result.removedBy.map { " (\(($0.file as NSString).lastPathComponent):\($0.line))" } ?? ""
+        return .savedButMissing("Saved, but a later line removes this bind" + line)
+    }
+
+    /// The first config error or hotkey registration failure reported at `location`.
+    func bindError(at location: SourceLocation) -> String? {
+        (configErrors + hotkeyDiagnostics()).first { $0.location == location && !$0.isWarning }?.message
     }
 
     func setAppMode(_ mode: AppMode, bundleID: String) {
@@ -429,7 +438,8 @@ final class AppController: NSObject, NSApplicationDelegate {
             save: { [weak self] bind, line, modifiers, keyCode in
                 self?.updateBind(bind, expectedLine: line, modifiers: modifiers, keyCode: keyCode) ?? .refused("HyprOSX is not running")
             },
-            onReload: { [weak self] in self?.reloadConfig() }
+            onReload: { [weak self] in self?.reloadConfig() },
+            error: { [weak self] in self?.bindError(at: $0) }
         )
         keybindsModel = model
         return model

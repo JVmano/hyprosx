@@ -15,7 +15,6 @@ final class AppsModel: ObservableObject {
 
     @Published private(set) var rows: [AppRow] = []
     @Published private(set) var newWindowsFloat = true
-    @Published var search = ""
 
     private let read: () -> AppsConfig?
     private let isTracked: (NSRunningApplication) -> Bool
@@ -35,8 +34,6 @@ final class AppsModel: ObservableObject {
         self.onNewWindowsFloat = onNewWindowsFloat
         refresh()
     }
-
-    var filtered: [AppRow] { filtered(by: search) }
 
     func filtered(by search: String) -> [AppRow] {
         let query = search.trimmingCharacters(in: .whitespaces)

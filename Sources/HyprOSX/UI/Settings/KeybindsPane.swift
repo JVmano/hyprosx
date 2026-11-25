@@ -19,9 +19,9 @@ struct KeybindsPane: View {
             }
             Table(rows, sortOrder: $sortOrder) {
                 TableColumn("Keys", value: \.keysText) { row in
-                    KeysCell(row: row, model: model, preview: model.recording == row.id ? model.preview : nil,
-                             conflict: model.conflict?.row == row.id ? model.conflict?.usedBy : nil,
-                             message: model.messages[row.id], paused: model.paused, reduceMotion: reduceMotion)
+                    KeysCell(row: row, model: model, preview: model.recording == row.bind.location ? model.preview : nil,
+                             conflict: model.conflict?.row == row.bind.location ? model.conflict?.usedBy : nil,
+                             message: model.messages[row.bind.location], paused: model.paused, reduceMotion: reduceMotion)
                         .equatable()
                 }
                 .width(min: 150, ideal: 180)
@@ -67,7 +67,7 @@ private struct KeysCell: View, Equatable {
                     Image(systemName: "lock").foregroundStyle(.secondary).help(reason)
                 }
                 if let message, message.kind == .saved {
-                    SavedMark(saves: message.saves, reduceMotion: reduceMotion)
+                    SavedMark(id: row.bind.location, model: model, reduceMotion: reduceMotion)
                 }
             }
             if let conflict {
@@ -90,7 +90,7 @@ private struct KeysCell: View, Equatable {
         if let preview {
             Text(preview).foregroundStyle(.tint)
         } else if row.editability == .editable {
-            Button { model.startRecording(row.id) } label: { KeyCaps(keys: row.keys) }
+            Button { model.startRecording(row.bind.location) } label: { KeyCaps(keys: row.keys) }
                 .buttonStyle(.plain)
                 .disabled(paused)
                 .help(paused ? KeybindsModel.pausedText : "Click, then press the new keys")
@@ -101,7 +101,8 @@ private struct KeysCell: View, Equatable {
 }
 
 private struct SavedMark: View {
-    let saves: Int
+    let id: SourceLocation
+    let model: KeybindsModel
     let reduceMotion: Bool
     @State private var shown = 0
 
@@ -110,8 +111,7 @@ private struct SavedMark: View {
             .foregroundStyle(.green)
             .symbolEffect(.bounce, value: shown)
             .symbolEffectsRemoved(reduceMotion)
-            .onAppear { shown = saves }
-            .onChange(of: saves) { shown = $1 }
+            .onAppear { if model.takeBounce(id) { shown += 1 } }
     }
 }
 

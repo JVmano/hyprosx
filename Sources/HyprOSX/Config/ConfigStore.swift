@@ -3,7 +3,7 @@ import HyprCore
 
 final class ConfigStore {
     let path: String
-    private let environment: [String: String]
+    let environment: [String: String]
     private var sources: [DispatchSourceFileSystemObject] = []
     private var watched: [String] = []
     private var fingerprint = ""

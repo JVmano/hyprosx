@@ -31,6 +31,18 @@ private func rewriteLoaded(_ text: String, _ mods: Modifiers, _ key: String) -> 
     return rewrite(text, l.bind, mods, key, variables: l.variables)
 }
 
+private func checked(_ files: [String: String], file: String = "/c.conf", line: Int, _ mods: Modifiers, _ key: String)
+    -> Result<BindRewrite, BindEditError> {
+    let read: (String) -> String? = { files[$0] }
+    let glob: (String) -> [String] = { files[$0] == nil ? [] : [$0] }
+    let parsed = HyprlangParser(environment: [:], readFile: read, glob: glob).parse(path: "/c.conf")
+    let location = SourceLocation(file: file, line: line)
+    let b = ConfigBuilder.build(parsed.entries).config.binds.first { $0.location == location }!
+    return BindLineEditor.rewrite(fileText: files[file]!, bind: b, expectedLine: BindLineEditor.physicalLine(files[file]!, line)!,
+                                  modifiers: mods, keyCode: Keysym.keyCode(for: key)!, variables: parsed.variables,
+                                  mainPath: "/c.conf", environment: [:], readFile: read, glob: glob)
+}
+
 @Suite struct BindLineEditorTests {
     @Test func rewritesAPlainLine() {
         let line = "bind = CTRL CMD, C, placeactive, 49% 100% 17% 0"
@@ -176,6 +188,33 @@ private func rewriteLoaded(_ text: String, _ mods: Modifiers, _ key: String) -> 
         let config = ConfigBuilder.build(parser.parse(text: text, path: "/c.conf").entries).config
         #expect(config.binds.count == 1)
         #expect(config.binds.first?.location.line == 3)
+    }
+
+    @Test func refusesAVariableRedefinedAfterTheLine() {
+        let text = "$m = ALT\nbind = $m SHIFT, H, movewindow, l\n$m = ALT SHIFT\n"
+        let r = checked(["/c.conf": text], line: 2, [.control, .option, .shift], "h")
+        #expect(r == .failure(.wouldNotParse))
+    }
+
+    @Test func keepsAVariableFromTheMainFileInASourcedFile() {
+        let files = ["/c.conf": "$m = ALT\nsource = /keys.conf\n", "/keys.conf": "# keys\nbind = $m SHIFT, H, movewindow, l\n"]
+        let r = checked(files, file: "/keys.conf", line: 2, [.control, .option], "h")
+        #expect(r == .success(BindRewrite(text: "# keys\nbind = $m CTRL, H, movewindow, l\n", removedBy: nil)))
+    }
+
+    @Test func refusesAVariableTheMainFileRedefinesAfterTheSource() {
+        let files = ["/c.conf": "$m = ALT\nsource = /keys.conf\n$m = ALT SHIFT\n", "/keys.conf": "bind = $m SHIFT, H, movewindow, l\n"]
+        #expect(checked(files, file: "/keys.conf", line: 1, [.control, .option, .shift], "h") == .failure(.wouldNotParse))
+        let other = ["/c.conf": "$m = ALT\nsource = /keys.conf\n$m = CMD\n", "/keys.conf": "bind = $m SHIFT, H, movewindow, l\n"]
+        #expect(checked(other, file: "/keys.conf", line: 1, [.control, .option, .shift], "h")
+            == .success(BindRewrite(text: "bind = CTRL ALT SHIFT, H, movewindow, l\n", removedBy: nil)))
+    }
+
+    @Test func namesTheLineThatRemovesTheBind() {
+        let files = ["/c.conf": "bind = CTRL, A, exec, x\nsource = /keys.conf\n", "/keys.conf": "# keys\nunbind = CMD, B\n"]
+        let r = checked(files, line: 1, [.command], "b")
+        #expect(r == .success(BindRewrite(text: "bind = CMD, B, exec, x\nsource = /keys.conf\n",
+                                          removedBy: SourceLocation(file: "/keys.conf", line: 2))))
     }
 
     @Test func modifierTextIsCanonical() {
