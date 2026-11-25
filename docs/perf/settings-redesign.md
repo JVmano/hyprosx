@@ -35,7 +35,7 @@ At most 45 MB footprint 10 s after Settings closes, at most 49 MB while it is op
 
 The same run on the pre-cut build read: open on Keybinds 48, Apps 56, General 56, Keybinds 59; closed 10 s after cycle 1 49; cycles 2 and 3 open 55 and 55, closed 48 and 48; the closed window 48, 48, 49, 49, 49 (peak 59.6).
 
-RSS fell by 40 MB or more inside single 60 s windows (127.2 to 83.8 MB open, 95.9 to 76.9 MB closed) while footprint stayed constant. The reason was not measured.
+RSS fell inside single 60 s windows by 43 MB open (127.2 to 83.8 MB) and 19 MB closed (95.9 to 76.9 MB) while footprint stayed constant. The reason was not measured.
 
 ## Numbers: one pane per process
 
@@ -90,12 +90,12 @@ The step a second pane adds, from the first-pane reading to the second-pane read
 - Two panes in one process, 10 s after close: every pair reading on the final build is 45 MB or less (K then A 44, 44, 44, 44; A then K 43, 43; K then G 44, 45; A then G 41), so it meets 45, with K then G at the limit. Pre-cut readings of 47 (K then A, run 2) missed.
 - After the whole tour (three panes, back to Keybinds) the closed readings miss 45: 47 MB in every final-build reading (cycle 1, 2, 3 and all five in the closed window), 48 to 49 pre-cut. Open after the tour reads 53 to 57 (final), 56 to 59 (pre-cut). Once the tour has run, later opens on Keybinds alone read 53 to 54 (final), 55 (pre-cut), against 45 to 49 for a process that only showed Keybinds.
 - What the extra footprint is, as far as it was measured (pre-cut build, one process): `heap` after close counted 14.0 MB of live objects with the Apps pane only and 15.5 MB after Keybinds was shown as well (+1.5 MB: the Objective-C method cache, Swift metadata and dictionaries). The `heap` dump headers read a physical footprint of 40.7 MB before and 43.8 MB after. A `footprint` category listing from two other processes (Apps only closed, 41 MB; two panes closed, 47 MB) shows Malloc Small at 30 MB and 36 MB. The live objects do not account for the rise; this doc makes no claim about what does and makes no leak claim.
-- CPU: not confirmed. No window was idle. With the 5 s input, open on Keybinds read 0.07 to 0.09 s per 60 s (about 0.11% to 0.15%, against 0.1%): 0.15% with one pane only, 0.13% after two panes, 0.11% after all three. Closed after Settings had opened once read 0.05 s (about 0.08%). Closed and never opened read 0.00 to 0.01 s. Whether open Settings is below 0.1% on an idle Mac is not known; the owner should re-run with no input source.
+- CPU: not confirmed. No window was idle. With the 5 s input, open on Keybinds read 0.07 to 0.09 s per 60 s (about 0.11% to 0.15%, against 0.1%): 0.15% with one pane only and 0.13% after two panes (both pre-cut build readings), 0.11% after all three. Closed after Settings had opened once read 0.05 s (about 0.08%). Closed and never opened read 0.00 to 0.01 s. Whether open Settings is below 0.1% on an idle Mac is not known; the owner should re-run with no input source.
 - Window count: 3, not about 10. The memory rows are not confirmed at ten windows.
 
 ## Cuts
 
-Kept: the per-row "Mode" `Picker` in the Apps pane became a text `Button` that opens one shared popover, the same way the workspace button already did (commit 5871399). The Apps pane was the largest adder of the step. Apps only opened at 48, 46, 46 MB and now opens at 43, 43, 43. K then A second-pane open went from 56, 56, 56 to 51, 53, 53, 53, and closed from 45, 47, 45 to 44 in all four runs. Every final reading is 3 to 6 MB below every pre-cut reading for Apps only, and 3 to 5 MB below for K then A (the 53 readings sit at the edge of the noise). The step after a second pane is mostly still there: A then K went from 53, 53, 54 to 51, 52 because Keybinds shown second now adds 8 to 9 MB over a cheaper Apps first reading.
+Kept: the per-row "Mode" `Picker` in the Apps pane became a text `Button` that opens one shared popover, the same way the workspace button already did (commit 5871399). The Apps pane was the largest adder of the step. Apps only opened at 48, 46, 46 MB and now opens at 43, 43, 43. K then A second-pane open went from 56, 56, 56 to 51, 53, 53, 53, and closed from 45, 47, 45 to 44 in all four runs. For Apps only, the open readings fell 3 to 5 MB; the closed readings fell 1 to 3 MB (40, 40, 41 to 38, 39, 39), which is inside the noise. For K then A, every final reading is 3 to 5 MB below every pre-cut reading (the 53 readings sit at the edge of the noise). The step after a second pane is mostly still there: A then K went from 53, 53, 54 to 51, 52 because Keybinds shown second now adds 8 to 9 MB over a cheaper Apps first reading.
 
 Tried and dropped (not committed):
 
