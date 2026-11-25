@@ -20,6 +20,7 @@ This builds `~/Applications/HyprOSX.app` and links the `hyprctl` CLI to `~/.loca
 2. Open `~/Applications/HyprOSX.app` and grant Accessibility access when macOS asks.
 3. Edit `~/.config/hyprosx/hyprland.conf`. HyprOSX reloads it on save.
 4. Use `hyprctl` like in Hyprland, for example `hyprctl dispatch workspace 2` or `hyprctl configerrors`.
+5. Settings > Keybinds changes the keys of a bind (keys only; the action stays in the config file).
 
 Optional: `scripts/make-signing-identity.sh` creates a local signing identity, so macOS keeps the Accessibility grant across rebuilds.
 
@@ -52,6 +53,7 @@ These are the binds in `config/owner/hyprland.conf`. `⌥` is Option (`ALT` in t
 | `⌥ ⇧ S` | Move the window to the special workspace |
 | `⌥ ⇧ ;` | Reload the config |
 | `⌃ ⌘ 1` / `2` / `3` | Place the window in the left / center / right third |
+| `⌃ ⌘ C` | Put the focused window in a center column (49% wide) |
 | `⌃ ⌥ ←` / `→` | Place the window in the left / right half |
 | `⌃ ⌥` + left drag | Move the window |
 | `⌃ ⌥` + right drag | Resize the window |
