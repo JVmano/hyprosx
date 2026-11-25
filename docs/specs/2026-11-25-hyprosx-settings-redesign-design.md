@@ -49,6 +49,7 @@ The owner wants to see every keybind in one place and change the key of any bind
 
 ## Decided by the owner
 
+- Minimum macOS: 26. `Package.swift`, `Resources/Info.plist` (`LSMinimumSystemVersion`) and the main spec move from 14.0 to 26.0, and the swift-tools-version rises if `.macOS(.v26)` needs it. No `#available` fallback for older systems.
 - Window: sidebar (S-A).
 - Keybinds scope: keys only for now.
 - Keybind write: approach A.
@@ -104,16 +105,16 @@ The owner clicks a bind's keys, the cell shows "Press keys…", and the next key
 
 Sources: Apple HIG Settings, Sidebars, Materials, Motion and Accessibility pages; SwiftUI "Applying Liquid Glass to custom views"; WWDC25 sessions 256 and 323.
 
-- Structure: an AppKit `NSWindow` (as today, so the window is still created on open and released on close) hosting a SwiftUI `NavigationSplitView`. The sidebar lists Apps (`square.grid.2x2`), Keybinds (`keyboard`) and General (`gearshape`), with SF Symbols in the accent color. Two levels at most; no actions at the bottom of the sidebar; the sidebar is visible by default.
-- Window chrome: full-size content view with the unified toolbar, so the system draws the Liquid Glass sidebar and toolbar. Title follows the selected pane ("Keybinds"). Minimize and zoom buttons are hidden or disabled. The window is resizable with a minimum size of 720x480 and opens at 820x560. The last pane and the window frame are restored (`UserDefaults`, frame autosave name).
-- Panes: each pane is a `Form` with `.formStyle(.grouped)`, `Section` headers and `LabeledContent` rows. Lists inside a pane (apps, binds) are `List` rows inside a section, with the app icon or the key caps on the leading side and the controls trailing.
+- Structure: an AppKit `NSWindow` whose content is an `NSHostingController` (not a bare `NSHostingView`) with `sceneBridgingOptions` for title and toolbar, hosting a SwiftUI `NavigationSplitView`. The window, controller and models are still created on open and released on close (`windowWillClose` drops the controller). The first plan step is a spike that confirms the SwiftUI toolbar, title and `.searchable` reach the `NSWindow` this way; if they do not, the fallback is an `NSToolbar` with an `NSSearchToolbarItem` and the title set from the selected pane. The sidebar lists Apps (`square.grid.2x2`), Keybinds (`keyboard`) and General (`gearshape`), with SF Symbols in the accent color. Two levels at most; no actions at the bottom of the sidebar; the sidebar is visible by default.
+- Window chrome: full-size content view with the unified toolbar, so the system draws the Liquid Glass sidebar and toolbar. Title follows the selected pane ("Keybinds"). Minimize and zoom buttons are hidden or disabled. The window is resizable with a minimum size of 720x480 and opens at 820x560. The last pane and the window frame are restored (`UserDefaults`, frame autosave name). The menu's "Settings…" opens the last pane; the first-launch system hint opens General.
+- Panes: settings rows (General, and the "New windows" choice in Apps) are a `Form` with `.formStyle(.grouped)`, `Section` headers and `LabeledContent` rows. Long lists are lazy: the Apps list is a `List` with the inset style below that section, and the Keybinds pane is a SwiftUI `Table` with the columns Keys, Action, Submap and Source (sortable, default sort by file and line). No long list sits inside a `Form`.
 - Key caps: keys show as small rounded caps (`⌥` `⇧` `H`), drawn with plain shapes and text, no glass.
-- Search: one `.searchable` field on the split view, in the toolbar. The query filters the visible pane (apps by name or bundle id, binds by keys, dispatcher or arguments). When a query matches nothing in the visible pane but matches another pane, the empty state names that pane with a button to switch.
+- Search: one `.searchable` field on the split view, in the toolbar, shown on the Apps and Keybinds panes. The query filters the visible pane (apps by name or bundle id, binds by keys, dispatcher or arguments) and stays when the pane changes. An empty result shows "No matches". There is no cross-pane search.
 - Glass: only the system sidebar and toolbar, plus `.buttonStyle(.glass)` on at most one primary button per pane (for example "Add App…"). No `glassEffect` on content, rows or backgrounds; no custom bar backgrounds.
 - Motion: a pane change cross-fades (about 0.2 s). Rows insert and remove with `.animation(_:value:)` on the filtered list. A successful save fires one `symbolEffect(.bounce, value:)` on a checkmark next to the changed row; a refusal shows an inline message that fades in. No indefinite animation, no timer, no animation on hover or scroll. With Reduce Motion on, every animation is off (`accessibilityReduceMotion`). With Reduce Transparency on, the system materials handle themselves; HyprOSX adds nothing.
 - Apps pane: the "New windows" choice becomes a `Section` with a segmented `Picker`; the app list becomes a section with icon, name, bundle id (secondary), mode `Picker` and workspace `Menu`, as today.
 - General pane: the current rows (launch at login, Accessibility, config folder, `apps.conf` source, system check) become grouped sections; the system check rows keep their Fix buttons and states.
-- Resource budget: the physical footprint after the first open stays within 5 MB of today's Settings (43 to 44 MB after close at M3, judged as in Task 10). Idle CPU with Settings open and untouched for 60 s stays below 0.1 percent. Task 10's method measures both.
+- Resource budget, measured with the Task 10 method in `docs/perf/m3-apps-polish.md`: physical footprint at most 45 MB 10 s after Settings closes (M3: 40 MB) and at most 49 MB while it is open (M3: 44 MB), always under the 50 MB spec target. Idle CPU with Settings open and untouched for 60 s stays below 0.1 percent. On a miss, the build first removes cost (lazy rows, fewer live controls per row) and measures again; if it still misses, the result goes to the owner with the numbers before anything ships.
 
 ### Layout (Keybinds pane)
 
@@ -136,7 +137,11 @@ The tab follows the existing Settings rule: created on open, released on close. 
 
 - Window sizes (open 820x560, minimum 720x480), SF Symbol names, the 0.2 s cross-fade, and the one glass button per pane.
 - The Settings resource budget (footprint within 5 MB of today, idle CPU below 0.1 percent).
-- Search filters the visible pane and points to another pane on a match there.
+- Search filters the visible pane only, and the query stays across panes.
+- The AppKit shell moves to `NSHostingController`, with a spike first and an `NSToolbar` fallback.
+- Keybinds is a `Table`; Apps is a lazy `List`; only settings rows use a grouped `Form`.
+- "Settings…" opens the last pane; the system hint opens General.
+- The budget numbers (45 MB after close, 49 MB open) and the slim-then-report rule on a miss.
 - The whole-file fingerprint check, on top of the line check.
 - The post-reload presence check.
 - Recording off while paused.
