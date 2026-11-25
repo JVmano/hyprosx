@@ -5,24 +5,39 @@ import UniformTypeIdentifiers
 
 struct AppsTab: View {
     @ObservedObject var model: AppsModel
+    let query: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Picker("New windows", selection: Binding(get: { model.newWindowsFloat }, set: { model.setNewWindowsFloat($0) })) {
-                Text("Tile").tag(false)
-                Text("Float").tag(true)
+        VStack(spacing: 0) {
+            Form {
+                Section("New windows") {
+                    Picker("Open as", selection: Binding(get: { model.newWindowsFloat }, set: { model.setNewWindowsFloat($0) })) {
+                        Text("Tile").tag(false)
+                        Text("Float").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 320)
-            HStack {
-                TextField("Search apps", text: $model.search)
-                Button("Add App…", action: addApp)
-            }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            .frame(height: 100)
             List(model.filtered) { row in
                 AppRowView(row: row, model: model)
             }
+            .listStyle(.inset)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.filtered.map(\.id))
+            .overlay {
+                if model.filtered.isEmpty && !query.isEmpty { Text("No matches").foregroundStyle(.secondary) }
+            }
+            HStack {
+                Spacer()
+                Button("Add App…", action: addApp).buttonStyle(.glass)
+            }
+            .padding(12)
         }
-        .padding(16)
+        .onAppear { model.search = query }
+        .onChange(of: query) { _, new in model.search = new }
     }
 
     private func addApp() {

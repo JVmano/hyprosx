@@ -22,6 +22,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var status: StatusItem!
     private let banner = ErrorBanner()
     private lazy var settings = SettingsWindow(makeApps: { [unowned self] in makeAppsModel() },
+                                              makeKeybinds: { [unowned self] in makeKeybindsModel() },
                                               makeGeneral: { [unowned self] in makeGeneralModel() })
     private var world: World?
     private var tracker: AppTracker!
@@ -73,9 +74,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         status.onTogglePause = { [weak self] in self?.togglePause() }
         status.onErrors = { [weak self] errors in self?.banner.update(errors) }
         status.onAppMode = { [weak self] bundleID, mode in self?.setAppMode(mode, bundleID: bundleID) }
-        status.onSettings = { [weak self] in self?.settings.show(tab: .apps) }
+        status.onSettings = { [weak self] in self?.settings.show(pane: nil) }
         status.onGrantAccessibility = { [weak self] in self?.openAccessibilitySettings() }
-        status.onSystemHint = { [weak self] in self?.settings.show(tab: .general) }
+        status.onSystemHint = { [weak self] in self?.settings.show(pane: .general) }
         status.onHintSeen = { [weak self] in
             UserDefaults.standard.set(true, forKey: Self.hintShownKey)
             self?.systemHint = false
@@ -414,6 +415,10 @@ final class AppController: NSObject, NSApplicationDelegate {
             return
         }
         reloadConfig()
+    }
+
+    func makeKeybindsModel() -> KeybindsModel {
+        KeybindsModel()
     }
 
     private func makeAppsModel() -> AppsModel {

@@ -92,42 +92,48 @@ struct GeneralTab: View {
                 }
             }
             Section("Accessibility") {
-                HStack {
-                    Label(model.trusted ? "Granted" : "Not granted", systemImage: model.trusted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(model.trusted ? Color.green : Color.orange)
-                    Spacer()
-                    Button("Open System Settings", action: model.openAccessibility)
+                LabeledContent("Permission") {
+                    HStack {
+                        Label(model.trusted ? "Granted" : "Not granted", systemImage: model.trusted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(model.trusted ? Color.green : Color.orange)
+                        Button("Open System Settings", action: model.openAccessibility)
+                    }
                 }
             }
             Section("Config folder") {
-                HStack {
-                    Text(model.configFolder).font(.system(.body, design: .monospaced)).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Open", action: model.openFolder)
-                    Button("Reload", action: model.reload)
+                LabeledContent("Folder") {
+                    HStack {
+                        Text(model.configFolder).font(.system(.body, design: .monospaced)).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                        Button("Open", action: model.openFolder)
+                        Button("Reload", action: model.reload)
+                    }
                 }
                 if model.appsNotSourced {
-                    HStack {
-                        Text("apps.conf is not sourced, so its app rules do not apply.").font(.caption)
-                        Spacer()
-                        Button("Fix", action: model.fixSource)
+                    LabeledContent("apps.conf") {
+                        HStack {
+                            Text("Not sourced, so its app rules do not apply.").font(.caption)
+                            Button("Fix", action: model.fixSource)
+                        }
                     }
                 }
             }
             Section("macOS settings that conflict with tiling") {
                 ForEach(model.rows) { row in
-                    HStack {
-                        Image(systemName: row.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(row.ok ? Color.green : Color.orange)
-                        VStack(alignment: .leading) {
-                            Text(row.setting.title)
-                            Text(row.valueText).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
+                    LabeledContent {
                         if model.loggedOutFor.contains(row.id) {
                             Text("Log out to apply").font(.caption).foregroundStyle(.secondary)
                         } else if !row.ok {
                             Button("Fix") { model.fix(row) }
+                        }
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading) {
+                                Text(row.setting.title)
+                                Text(row.valueText).font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: row.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(row.ok ? Color.green : Color.orange)
                         }
                     }
                 }
