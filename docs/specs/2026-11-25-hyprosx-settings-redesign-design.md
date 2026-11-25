@@ -1,12 +1,15 @@
-# Keybinds tab in Settings
+# Settings redesign and Keybinds pane
 
 ## Intent
+
+The owner finds the Settings window old: a plain top `TabView` with two text tabs in a fixed 640x520 window. The owner wants it modern, dynamic and fluid, without a real cost in memory or CPU. The redesign and the new Keybinds pane ship together.
 
 The owner wants to see every keybind in one place and change the key of any bind from Settings, without opening `hyprland.conf` by hand. The config file stays the single source of truth: the tab is a view of the file and a precise editor of one field in it.
 
 ## Goals
 
-- A third Settings tab, "Keybinds", next to Apps and General.
+- A sidebar Settings window (approach S-A below) with three panes: Apps, Keybinds, General.
+- A third pane, "Keybinds", next to Apps and General.
 - The tab lists every bind HyprOSX has loaded: keys, action (dispatcher and arguments), submap, and the file and line it comes from.
 - A search field filters the list by key, dispatcher or arguments.
 - The owner records a new key combination for a bind. HyprOSX writes the new keys into that bind's own line in the file it came from, then reloads the config.
@@ -32,7 +35,13 @@ The owner wants to see every keybind in one place and change the key of any bind
 - No AX calls on the main thread, no private API, no code comments except docstrings (global constraints of the project).
 - `macos:ipc_*` options stay unsettable over IPC; the tab does not touch IPC.
 
-## Approaches
+## Approaches (window)
+
+- **S-A. Sidebar window (chosen by the owner).** `NavigationSplitView` with the system Liquid Glass sidebar, grouped `Form` panes, one toolbar search.
+- S-B. Centered toolbar tabs with SF Symbols (Safari, Mail). Rejected: plainer, no shared search, crowded past four or five panes.
+- S-C. Custom glass cards and animated backgrounds. Rejected: Apple's HIG says not to use Liquid Glass in the content layer, and it costs GPU time on every frame.
+
+## Approaches (keybind write)
 
 - **A. Change the line in place (chosen by the owner).** Each loaded bind keeps the file and line it came from. A key change rewrites only the MODS and KEY fields of that line. Before the write, HyprOSX checks the line still has the text it had at load time.
 - B. Write `unbind` plus a new `bind` into a HyprOSX-owned `binds.conf` loaded last. Rejected: the bind is then defined in two places, the old line in `hyprland.conf` stops matching what happens, and the action text (with `exec`) is copied into a second file.
@@ -40,8 +49,9 @@ The owner wants to see every keybind in one place and change the key of any bind
 
 ## Decided by the owner
 
-- Scope: keys only for now.
-- Approach A.
+- Window: sidebar (S-A).
+- Keybinds scope: keys only for now.
+- Keybind write: approach A.
 
 ## Design
 
@@ -90,7 +100,22 @@ The owner clicks a bind's keys, the cell shows "Press keys…", and the next key
 5. The list refreshes from the new config. If the reload reports an error on that line, the tab shows it on the row.
 6. After the reload, HyprOSX checks that a bind with the new keys exists at that file and line. If it does not (for example a later `unbind` in a sourced file removes it), the tab shows "Saved, but a later line removes this bind" with that line when it can find it.
 
-### Layout
+### The window (S-A)
+
+Sources: Apple HIG Settings, Sidebars, Materials, Motion and Accessibility pages; SwiftUI "Applying Liquid Glass to custom views"; WWDC25 sessions 256 and 323.
+
+- Structure: an AppKit `NSWindow` (as today, so the window is still created on open and released on close) hosting a SwiftUI `NavigationSplitView`. The sidebar lists Apps (`square.grid.2x2`), Keybinds (`keyboard`) and General (`gearshape`), with SF Symbols in the accent color. Two levels at most; no actions at the bottom of the sidebar; the sidebar is visible by default.
+- Window chrome: full-size content view with the unified toolbar, so the system draws the Liquid Glass sidebar and toolbar. Title follows the selected pane ("Keybinds"). Minimize and zoom buttons are hidden or disabled. The window is resizable with a minimum size of 720x480 and opens at 820x560. The last pane and the window frame are restored (`UserDefaults`, frame autosave name).
+- Panes: each pane is a `Form` with `.formStyle(.grouped)`, `Section` headers and `LabeledContent` rows. Lists inside a pane (apps, binds) are `List` rows inside a section, with the app icon or the key caps on the leading side and the controls trailing.
+- Key caps: keys show as small rounded caps (`⌥` `⇧` `H`), drawn with plain shapes and text, no glass.
+- Search: one `.searchable` field on the split view, in the toolbar. The query filters the visible pane (apps by name or bundle id, binds by keys, dispatcher or arguments). When a query matches nothing in the visible pane but matches another pane, the empty state names that pane with a button to switch.
+- Glass: only the system sidebar and toolbar, plus `.buttonStyle(.glass)` on at most one primary button per pane (for example "Add App…"). No `glassEffect` on content, rows or backgrounds; no custom bar backgrounds.
+- Motion: a pane change cross-fades (about 0.2 s). Rows insert and remove with `.animation(_:value:)` on the filtered list. A successful save fires one `symbolEffect(.bounce, value:)` on a checkmark next to the changed row; a refusal shows an inline message that fades in. No indefinite animation, no timer, no animation on hover or scroll. With Reduce Motion on, every animation is off (`accessibilityReduceMotion`). With Reduce Transparency on, the system materials handle themselves; HyprOSX adds nothing.
+- Apps pane: the "New windows" choice becomes a `Section` with a segmented `Picker`; the app list becomes a section with icon, name, bundle id (secondary), mode `Picker` and workspace `Menu`, as today.
+- General pane: the current rows (launch at login, Accessibility, config folder, `apps.conf` source, system check) become grouped sections; the system check rows keep their Fix buttons and states.
+- Resource budget: the physical footprint after the first open stays within 5 MB of today's Settings (43 to 44 MB after close at M3, judged as in Task 10). Idle CPU with Settings open and untouched for 60 s stays below 0.1 percent. Task 10's method measures both.
+
+### Layout (Keybinds pane)
 
 ```
 Keybinds                                   [Search          ]
@@ -109,6 +134,9 @@ The tab follows the existing Settings rule: created on open, released on close. 
 
 ## Calls made in the design (not asked of the owner)
 
+- Window sizes (open 820x560, minimum 720x480), SF Symbol names, the 0.2 s cross-fade, and the one glass button per pane.
+- The Settings resource budget (footprint within 5 MB of today, idle CPU below 0.1 percent).
+- Search filters the visible pane and points to another pane on a match there.
 - The whole-file fingerprint check, on top of the line check.
 - The post-reload presence check.
 - Recording off while paused.
