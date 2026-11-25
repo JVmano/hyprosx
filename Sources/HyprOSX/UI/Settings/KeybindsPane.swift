@@ -19,7 +19,10 @@ struct KeybindsPane: View {
             }
             Table(rows, sortOrder: $sortOrder) {
                 TableColumn("Keys", value: \.keysText) { row in
-                    KeysCell(row: row, model: model, reduceMotion: reduceMotion)
+                    KeysCell(row: row, model: model, preview: model.recording == row.id ? model.preview : nil,
+                             conflict: model.conflict?.row == row.id ? model.conflict?.usedBy : nil,
+                             message: model.messages[row.id], paused: model.paused, reduceMotion: reduceMotion)
+                        .equatable()
                 }
                 .width(min: 150, ideal: 180)
                 TableColumn("Action", value: \.action) { row in
@@ -42,10 +45,19 @@ struct KeybindsPane: View {
     }
 }
 
-private struct KeysCell: View {
+private struct KeysCell: View, Equatable {
     let row: KeybindRow
-    @ObservedObject var model: KeybindsModel
+    let model: KeybindsModel
+    let preview: String?
+    let conflict: String?
+    let message: KeybindMessage?
+    let paused: Bool
     let reduceMotion: Bool
+
+    static func == (a: KeysCell, b: KeysCell) -> Bool {
+        a.row == b.row && a.preview == b.preview && a.conflict == b.conflict && a.message == b.message
+            && a.paused == b.paused && a.reduceMotion == b.reduceMotion
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -54,40 +66,52 @@ private struct KeysCell: View {
                 if case .readOnly(let reason) = row.editability {
                     Image(systemName: "lock").foregroundStyle(.secondary).help(reason)
                 }
-                if model.messages[row.id]?.kind == .saved {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .symbolEffect(.bounce, value: model.saves)
-                        .symbolEffectsRemoved(reduceMotion)
+                if let message, message.kind == .saved {
+                    SavedMark(saves: message.saves, reduceMotion: reduceMotion)
                 }
             }
-            if let conflict = model.conflict, conflict.row == row.id {
-                Text("Already used by: \(conflict.usedBy)").font(.caption).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            if let conflict {
+                Text("Already used by: \(conflict)").font(.caption).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Cancel") { model.cancelRecording() }
                     Button("Use anyway") { model.confirmConflict() }
                 }
                 .controlSize(.small)
             }
-            if let message = model.messages[row.id] {
+            if let message {
                 MessageView(message: message, reload: model.reloadConfig)
                     .transition(.opacity)
             }
         }
-        .animation(reduceMotion ? nil : .easeIn(duration: 0.2), value: model.messages[row.id])
+        .animation(reduceMotion ? nil : .easeIn(duration: 0.2), value: message)
     }
 
     @ViewBuilder private var keys: some View {
-        if model.recording == row.id {
-            Text(model.preview).foregroundStyle(.tint)
+        if let preview {
+            Text(preview).foregroundStyle(.tint)
         } else if row.editability == .editable {
             Button { model.startRecording(row.id) } label: { KeyCaps(keys: row.keys) }
                 .buttonStyle(.plain)
-                .disabled(model.paused)
-                .help(model.paused ? KeybindsModel.pausedText : "Click, then press the new keys")
+                .disabled(paused)
+                .help(paused ? KeybindsModel.pausedText : "Click, then press the new keys")
         } else {
             KeyCaps(keys: row.keys)
         }
+    }
+}
+
+private struct SavedMark: View {
+    let saves: Int
+    let reduceMotion: Bool
+    @State private var shown = 0
+
+    var body: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .foregroundStyle(.green)
+            .symbolEffect(.bounce, value: shown)
+            .symbolEffectsRemoved(reduceMotion)
+            .onAppear { shown = saves }
+            .onChange(of: saves) { shown = $1 }
     }
 }
 

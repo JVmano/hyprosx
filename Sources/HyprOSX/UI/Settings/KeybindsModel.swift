@@ -1,7 +1,7 @@
 import AppKit
 import HyprCore
 
-struct KeybindRow: Identifiable {
+struct KeybindRow: Identifiable, Equatable {
     var bind: Bind
     var line: String?
     var keys: [String]
@@ -24,6 +24,7 @@ struct KeybindMessage: Equatable {
     var text: String?
     var warning: String?
     var offersReload = false
+    var saves = 0
 }
 
 struct KeybindConflict: Equatable {
@@ -44,7 +45,6 @@ final class KeybindsModel: ObservableObject {
     @Published private(set) var preview = pressText
     @Published private(set) var conflict: KeybindConflict?
     @Published private(set) var messages: [SourceLocation: KeybindMessage] = [:]
-    @Published private(set) var saves = 0
 
     private let binds: () -> [Bind]
     private let isPaused: () -> Bool
@@ -102,13 +102,18 @@ final class KeybindsModel: ObservableObject {
 
     func startRecording(_ id: KeybindRow.ID) {
         guard !paused, let row = row(id), row.editability == .editable else { return }
-        cancelRecording()
+        if let recording, messages[recording]?.kind == .refused { messages[recording] = nil }
+        conflict = nil
         messages[id] = nil
-        suspended = true
-        suspend()
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
-            self?.handle(event)
-            return nil
+        if !suspended {
+            suspended = true
+            suspend()
+        }
+        if monitor == nil {
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+                self?.handle(event)
+                return nil
+            }
         }
         preview = Self.pressText
         recording = id
@@ -164,8 +169,7 @@ final class KeybindsModel: ObservableObject {
         let warning = KeybindRules.systemShortcut(modifiers: modifiers, keyCode: keyCode)
         switch result {
         case .saved:
-            messages[row.id] = KeybindMessage(kind: .saved, warning: warning)
-            saves += 1
+            messages[row.id] = KeybindMessage(kind: .saved, warning: warning, saves: (messages[row.id]?.saves ?? 0) + 1)
         case .refused(let text):
             messages[row.id] = KeybindMessage(kind: .refused, text: text, offersReload: text.contains("changed after the last load"))
         case .savedButMissing(let text):

@@ -125,6 +125,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
                 window?.title = pane.title
                 self?.searchItem?.isHidden = !pane.searchable
                 self?.searchItem?.searchField.placeholderString = pane.searchPrompt
+                if pane != .keybinds { self?.keybinds?.cancelRecording() }
             }
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -167,6 +168,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     }
 
     @objc private func searchChanged(_ sender: NSSearchField) {
+        keybinds?.cancelRecording()
         nav.query = sender.stringValue
     }
 }
