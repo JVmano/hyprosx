@@ -417,7 +417,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         reloadConfig()
     }
 
-    func makeKeybindsModel() -> KeybindsModel {
+    private func makeKeybindsModel() -> KeybindsModel {
         KeybindsModel()
     }
 

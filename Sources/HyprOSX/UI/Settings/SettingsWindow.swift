@@ -56,7 +56,7 @@ private struct SettingsView: View {
             }
             .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 240)
         } detail: {
-            detail
+            Group { detail }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: nav.pane)
         }
     }
@@ -99,6 +99,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
             window.makeKeyAndOrderFront(nil)
         } else {
             let controller = NSHostingController(rootView: SettingsView(nav: nav, apps: makeApps(), keybinds: makeKeybinds(), general: makeGeneral()))
+            controller.sceneBridgingOptions = []
             controller.sizingOptions = []
             let window = NSWindow(contentViewController: controller)
             window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]

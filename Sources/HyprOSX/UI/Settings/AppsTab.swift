@@ -3,12 +3,18 @@ import HyprCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+private struct WorkspaceTarget: Identifiable {
+    let id: String
+}
+
 struct AppsTab: View {
     @ObservedObject var model: AppsModel
     let query: String
+    @State private var editing: WorkspaceTarget?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let rows = model.filtered(by: query)
         VStack(spacing: 0) {
             Form {
                 Section("New windows") {
@@ -21,14 +27,14 @@ struct AppsTab: View {
             }
             .formStyle(.grouped)
             .scrollDisabled(true)
-            .frame(height: 100)
-            List(model.filtered) { row in
-                AppRowView(row: row, model: model)
+            .fixedSize(horizontal: false, vertical: true)
+            List(rows) { row in
+                AppRowView(row: row, model: model) { editing = WorkspaceTarget(id: row.bundleID) }
             }
             .listStyle(.inset)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.filtered.map(\.id))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: rows.map(\.id))
             .overlay {
-                if model.filtered.isEmpty && !query.isEmpty { Text("No matches").foregroundStyle(.secondary) }
+                if rows.isEmpty && !query.isEmpty { Text("No matches").foregroundStyle(.secondary) }
             }
             HStack {
                 Spacer()
@@ -36,8 +42,9 @@ struct AppsTab: View {
             }
             .padding(12)
         }
-        .onAppear { model.search = query }
-        .onChange(of: query) { _, new in model.search = new }
+        .popover(item: $editing, arrowEdge: .bottom) { target in
+            WorkspacePicker(model: model, bundleID: target.id) { editing = nil }
+        }
     }
 
     private func addApp() {
@@ -54,11 +61,30 @@ struct AppsTab: View {
     }
 }
 
-private struct AppRowView: View {
+private struct WorkspacePicker: View {
     private static let workspaces = (1...10).map(String.init)
 
+    @ObservedObject var model: AppsModel
+    let bundleID: String
+    let done: () -> Void
+
+    var body: some View {
+        Picker("Workspace", selection: Binding(get: { model.rows.first { $0.bundleID == bundleID }?.workspace },
+                                              set: { model.setWorkspace($0, for: bundleID); done() })) {
+            Text("Any").tag(String?.none)
+            ForEach(Self.workspaces, id: \.self) { Text($0).tag(String?.some($0)) }
+            Text("special").tag(String?.some("special"))
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+        .padding(8)
+    }
+}
+
+private struct AppRowView: View {
     let row: AppRow
     let model: AppsModel
+    let editWorkspace: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
@@ -73,15 +99,9 @@ private struct AppRowView: View {
             }
             .labelsHidden()
             .frame(width: 100)
-            Menu(row.workspace.map { "Workspace \($0)" } ?? "Any workspace") {
-                Picker("Workspace", selection: Binding(get: { row.workspace }, set: { model.setWorkspace($0, for: row.bundleID) })) {
-                    Text("Any").tag(String?.none)
-                    ForEach(Self.workspaces, id: \.self) { Text($0).tag(String?.some($0)) }
-                    Text("special").tag(String?.some("special"))
-                }
-                .pickerStyle(.inline)
-            }
-            .frame(width: 150)
+            Button(row.workspace.map { "Workspace \($0)" } ?? "Any workspace", action: editWorkspace)
+                .buttonStyle(.borderless)
+                .frame(width: 150)
         }
         .padding(.vertical, 2)
     }

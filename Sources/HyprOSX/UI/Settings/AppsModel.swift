@@ -36,7 +36,9 @@ final class AppsModel: ObservableObject {
         refresh()
     }
 
-    var filtered: [AppRow] {
+    var filtered: [AppRow] { filtered(by: search) }
+
+    func filtered(by search: String) -> [AppRow] {
         let query = search.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return rows }
         return rows.filter { $0.name.localizedCaseInsensitiveContains(query) || $0.bundleID.localizedCaseInsensitiveContains(query) }
