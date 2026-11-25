@@ -38,6 +38,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var isSetUp = false
     private var socketStarted = false
     private var paused = false
+    private var hotkeysSuspended = false
     private var systemHint = false
     private var ranExecOnce = false
     private var collecting = false
@@ -264,7 +265,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
 
     private func refreshHotkeys() {
-        guard let world, !paused else { return }
+        guard let world, !paused, !hotkeysSuspended else { return }
         hotkeys.activate(world.activeBinds, allBinds: world.config.binds)
         let message = "Mouse binds need the mouse event tap; it could not start"
         if mouseTap.update(world.activeBinds, dragThreshold: world.config.bindsOptions.dragThreshold,
@@ -320,6 +321,53 @@ final class AppController: NSObject, NSApplicationDelegate {
         applyConfig(diagnostics)
         if runsExec { runExec(world.config.exec) }
         status.update()
+    }
+
+    var isPaused: Bool { paused }
+
+    var loadedBinds: [Bind] { world?.config.binds ?? [] }
+
+    /// Turns HyprOSX's hotkeys and key tap off while the owner records a key; a config reload keeps them off until `resumeHotkeys`.
+    func suspendHotkeys() {
+        hotkeysSuspended = true
+        hotkeys?.deactivate()
+    }
+
+    func resumeHotkeys() {
+        guard hotkeysSuspended else { return }
+        hotkeysSuspended = false
+        refreshHotkeys()
+    }
+
+    /// Writes new keys into the bind's own config line, reloads the config and checks that the bind still exists.
+    func updateBind(_ bind: Bind, expectedLine: String, modifiers: Modifiers, keyCode: UInt16) -> KeybindSaveResult {
+        guard let world, !paused else { return .refused("Resume HyprOSX to change keys") }
+        let file = bind.location.file
+        guard configStore.isUnchanged(file) else { return .refused("The file changed after the last load. Reload the config first.") }
+        let text: String
+        do {
+            text = try String(contentsOf: URL(fileURLWithPath: file).resolvingSymlinksInPath(), encoding: .utf8)
+        } catch {
+            return .refused(error.localizedDescription)
+        }
+        let rewritten = BindLineEditor.rewrite(fileText: text, bind: bind, expectedLine: expectedLine, modifiers: modifiers,
+                                               keyCode: keyCode, variables: world.config.variables)
+        let newText: String
+        switch rewritten {
+        case .success(let value): newText = value
+        case .failure(.lineChanged): return .refused("The line changed after the last load. Reload the config first.")
+        case .failure(.fieldsNotFound): return .refused("This line has no keys HyprOSX can change; edit the file.")
+        case .failure(.wouldNotParse): return .refused("The new line would not mean the same bind; edit the file.")
+        case .failure(.sameKeys): return .refused("These are already the keys of this bind.")
+        }
+        do {
+            try KeybindsFile.write(newText, to: file)
+        } catch {
+            return .refused(error.localizedDescription)
+        }
+        reloadConfig(manual: true)
+        let present = loadedBinds.contains { $0.location == bind.location && $0.modifiers == modifiers && $0.trigger == .key(keyCode) }
+        return present ? .saved : .savedButMissing("Saved, but a later line removes this bind")
     }
 
     func setAppMode(_ mode: AppMode, bundleID: String) {

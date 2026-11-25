@@ -8,6 +8,7 @@ final class ConfigStore {
     private var watched: [String] = []
     private var fingerprint = ""
     private var stamps: [String: String] = [:]
+    private var loadedStamps: [String: String] = [:]
     private var pending: DispatchWorkItem?
 
     init(arguments: [String] = CommandLine.arguments, environment: [String: String] = ProcessInfo.processInfo.environment) {
@@ -30,7 +31,15 @@ final class ConfigStore {
         }
         stamps = Dictionary(Set(watched + [path, appsPath]).map { ($0, stamp($0)) }, uniquingKeysWith: { a, _ in a })
         let result = ConfigLoader.load(path: path, environment: environment)
+        for file in result.config.sourcedFiles where stamps[file] == nil { stamps[file] = stamp(file) }
+        loadedStamps = stamps
         return (result.config, result.diagnostics)
+    }
+
+    /// Whether `file` still has the stamp recorded at the last `load()`. `file` is spelled as the parser spelled it.
+    func isUnchanged(_ file: String) -> Bool {
+        guard let recorded = loadedStamps[file] else { return false }
+        return recorded == stamp(file)
     }
 
     func watch(sourced: Set<String>, enabled: Bool, onChange: @escaping () -> Void) {
@@ -66,7 +75,7 @@ final class ConfigStore {
     }
 
     private func stamp(_ file: String) -> String {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: file)
+        let attributes = try? FileManager.default.attributesOfItem(atPath: URL(fileURLWithPath: file).resolvingSymlinksInPath().path)
         let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? -1
         let size = (attributes?[.size] as? NSNumber)?.intValue ?? -1
         return "\(modified) \(size)"
