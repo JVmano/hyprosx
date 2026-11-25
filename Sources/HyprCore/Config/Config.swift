@@ -34,6 +34,7 @@ public struct Config: Equatable, Sendable {
     public var environment: [EnvVar] = []
     public var reservedAreas: [String: Edges] = [:]
     public var sourcedFiles: Set<String> = []
+    public var variables: [String: String] = [:]
     public init() {}
 }
 

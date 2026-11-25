@@ -28,8 +28,9 @@ public enum BindLineEditor {
     }
 
     /// Returns `fileText` with the bind's line set to the new modifiers and key, or the reason it refuses.
-    public static func rewrite(fileText: String, bind: Bind, expectedLine: String, modifiers: Modifiers,
-                               keyCode: UInt16) -> Result<String, BindEditError> {
+    /// `variables` is the config's variable table (names without `$`), used to keep a `$name` and to verify the result.
+    public static func rewrite(fileText: String, bind: Bind, expectedLine: String, modifiers: Modifiers, keyCode: UInt16,
+                               variables: [String: String]) -> Result<String, BindEditError> {
         let ranges = lineRanges(fileText)
         let number = bind.location.line
         guard number >= 1, number <= ranges.count else { return .failure(.lineChanged) }
@@ -37,18 +38,17 @@ public enum BindLineEditor {
         let line = String(fileText[range])
         guard line == expectedLine else { return .failure(.lineChanged) }
         if modifiers == bind.modifiers, bind.trigger == .key(keyCode) { return .failure(.sameKeys) }
-        guard let f = fields(line) else { return .failure(.fieldsNotFound) }
+        guard !continues(line), let f = fields(line) else { return .failure(.fieldsNotFound) }
         guard var keyText = Keysym.name(for: keyCode) else { return .failure(.wouldNotParse) }
         if keyText.count == 1 { keyText = keyText.uppercased() }
-        let newLine = replacing(line, f, mods: modsText(String(line[f.mods]), old: bind.modifiers, new: modifiers), key: keyText)
-        guard let reference = parse(replacing(line, f, mods: modifierText(bind.modifiers), key: String(line[f.key])), bind),
-              reference.modifiers == bind.modifiers, reference.trigger == bind.trigger,
-              let result = parse(replacing(line, f, mods: modifierText(modifiers), key: keyText), bind),
-              fields(newLine) != nil else { return .failure(.wouldNotParse) }
-        let expected = line[f.key.upperBound...].contains("$") ? reference : bind
-        guard result.modifiers == modifiers, result.trigger == .key(keyCode), result.flags == bind.flags,
-              result.submap == bind.submap, result.dispatcher == expected.dispatcher,
-              result.arguments == expected.arguments, result.description == expected.description else {
+        let mods = modsText(String(line[f.mods]), old: bind.modifiers, new: modifiers, variables: variables)
+        let newLine = replacing(line, f, mods: mods, key: keyText)
+        guard let written = fields(newLine),
+              let result = BindParser.parse(keyword: written.keyword, value: HyprlangParser.expand(written.value, variables: variables).0,
+                                            submap: bind.submap, location: bind.location).bind,
+              result.modifiers == modifiers, result.trigger == .key(keyCode), result.flags == bind.flags,
+              result.submap == bind.submap, result.dispatcher == bind.dispatcher,
+              result.arguments == bind.arguments, result.description == bind.description else {
             return .failure(.wouldNotParse)
         }
         var out = fileText
@@ -132,20 +132,18 @@ public enum BindLineEditor {
         String(line[..<f.mods.lowerBound]) + mods + line[f.mods.upperBound..<f.key.lowerBound] + key + line[f.key.upperBound...]
     }
 
-    private static func parse(_ line: String, _ bind: Bind) -> Bind? {
-        guard let f = fields(line) else { return nil }
-        return BindParser.parse(keyword: f.keyword, value: f.value, submap: bind.submap, location: bind.location).bind
-    }
+    private static let variableToken = try! Regex("\\$[A-Za-z0-9_]+")
 
-    private static func modsText(_ field: String, old: Modifiers, new: Modifiers) -> String {
-        let variables = field.matches(of: try! Regex("\\$[A-Za-z0-9_]+"))
-        guard variables.count == 1, let variable = variables.first,
-              let plain = Modifiers.parse(field.replacingCharacters(in: variable.range, with: " ")) else {
+    private static func modsText(_ field: String, old: Modifiers, new: Modifiers, variables: [String: String]) -> String {
+        let tokens = field.matches(of: variableToken)
+        guard tokens.count == 1, let token = tokens.first,
+              let value = variables[String(field[token.range].dropFirst())],
+              let stands = Modifiers.parse(value),
+              Modifiers.parse(HyprlangParser.expand(field, variables: variables).0) == old,
+              new.isSuperset(of: stands) else {
             return modifierText(new)
         }
-        let stands = old.subtracting(plain)
-        guard new.isSuperset(of: stands) else { return modifierText(new) }
         let rest = modifierText(new.subtracting(stands))
-        return String(field[variable.range]) + (rest.isEmpty ? "" : " " + rest)
+        return String(field[token.range]) + (rest.isEmpty ? "" : " " + rest)
     }
 }

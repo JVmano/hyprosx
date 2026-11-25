@@ -19,17 +19,17 @@ public struct HyprlangParser {
         self.environment = environment; self.readFile = readFile; self.glob = glob
     }
 
-    public func parse(path: String) -> (entries: [ConfigEntry], diagnostics: [Diagnostic]) {
+    public func parse(path: String) -> (entries: [ConfigEntry], diagnostics: [Diagnostic], variables: [String: String]) {
         guard let text = readFile(path) else {
-            return ([], [Diagnostic(SourceLocation(file: path, line: 0), "config file \(path) is inaccessible")])
+            return ([], [Diagnostic(SourceLocation(file: path, line: 0), "config file \(path) is inaccessible")], environment)
         }
         return parse(text: text, path: path)
     }
 
-    public func parse(text: String, path: String) -> (entries: [ConfigEntry], diagnostics: [Diagnostic]) {
+    public func parse(text: String, path: String) -> (entries: [ConfigEntry], diagnostics: [Diagnostic], variables: [String: String]) {
         var state = State(variables: environment)
         run(text: text, path: path, state: &state, stack: [Self.normalized(path)])
-        return (state.entries, state.diagnostics)
+        return (state.entries, state.diagnostics, state.variables)
     }
 
     private struct State {
@@ -176,19 +176,25 @@ public struct HyprlangParser {
     }
 
     private func expand(_ s: String, state: inout State, loc: SourceLocation) -> String {
-        guard s.contains("$") else { return s }
-        let names = state.variables.keys.sorted { $0.count > $1.count }
+        let (result, exceeded) = Self.expand(s, variables: state.variables)
+        if exceeded { state.diagnostics.append(Diagnostic(loc, "Expanding variables exceeded max iteration limit")) }
+        return result
+    }
+
+    /// Replaces `$name` references the way a config line is expanded: longest name first, repeated until stable.
+    static func expand(_ s: String, variables: [String: String]) -> (String, exceeded: Bool) {
+        guard s.contains("$") else { return (s, false) }
+        let names = variables.keys.sorted { $0.count > $1.count }
         var current = s
-        for round in 0..<100 {
+        for _ in 0..<100 {
             var changed = false
             for name in names where current.contains("$" + name) {
-                current = current.replacingOccurrences(of: "$" + name, with: state.variables[name] ?? "")
+                current = current.replacingOccurrences(of: "$" + name, with: variables[name] ?? "")
                 changed = true
             }
-            if !changed { return current }
-            if round == 99 { state.diagnostics.append(Diagnostic(loc, "Expanding variables exceeded max iteration limit")) }
+            if !changed { return (current, false) }
         }
-        return current
+        return (current, true)
     }
 
     private func evaluate(_ value: String, state: inout State, loc: SourceLocation) -> String {

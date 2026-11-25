@@ -12,7 +12,8 @@ private func parse(_ text: String, env: [String: String] = [:], files: [String: 
             }
             return files[pattern] == nil ? [] : [pattern]
         })
-    return parser.parse(text: text, path: "/cfg/hyprland.conf")
+    let r = parser.parse(text: text, path: "/cfg/hyprland.conf")
+    return (r.entries, r.diagnostics)
 }
 
 private func pairs(_ r: (entries: [ConfigEntry], diagnostics: [Diagnostic])) -> [String] {

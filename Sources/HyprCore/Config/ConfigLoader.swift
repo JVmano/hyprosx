@@ -28,6 +28,8 @@ public enum ConfigLoader {
             diagnostics.append(Diagnostic(SourceLocation(file: path, line: 1),
                                           "apps.conf is not sourced; add `source = ./apps.conf` so its app rules apply", isWarning: true))
         }
-        return (built.config, diagnostics)
+        var config = built.config
+        config.variables = parsed.variables
+        return (config, diagnostics)
     }
 }

@@ -2,19 +2,33 @@ import Foundation
 import Testing
 @testable import HyprCore
 
-private func bind(_ line: String, vars: [String: String] = [:], file: String = "/c.conf", lineNumber: Int = 1) -> Bind {
+private func bind(_ line: String, file: String = "/c.conf", lineNumber: Int = 1) -> Bind {
     let eq = line.firstIndex(of: "=")!
     var value = String(line[line.index(after: eq)...])
     if let hash = value.firstIndex(of: "#") { value = String(value[..<hash]) }
-    for (k, v) in vars { value = value.replacingOccurrences(of: "$" + k, with: v) }
     let keyword = line[..<eq].trimmingCharacters(in: .whitespaces)
     return BindParser.parse(keyword: keyword, value: value.trimmingCharacters(in: .whitespaces), submap: "",
                             location: SourceLocation(file: file, line: lineNumber)).bind!
 }
 
-private func rewrite(_ text: String, _ b: Bind, _ mods: Modifiers, _ key: String) -> Result<String, BindEditError> {
+private func rewrite(_ text: String, _ b: Bind, _ mods: Modifiers, _ key: String,
+                     variables: [String: String] = [:]) -> Result<String, BindEditError> {
     let expected = BindLineEditor.physicalLine(text, b.location.line) ?? ""
-    return BindLineEditor.rewrite(fileText: text, bind: b, expectedLine: expected, modifiers: mods, keyCode: Keysym.keyCode(for: key)!)
+    return BindLineEditor.rewrite(fileText: text, bind: b, expectedLine: expected, modifiers: mods,
+                                  keyCode: Keysym.keyCode(for: key)!, variables: variables)
+}
+
+private func loaded(_ text: String) -> (bind: Bind, variables: [String: String]) {
+    let parser = HyprlangParser(environment: [:], readFile: { _ in nil }, glob: { _ in [] })
+    let parsed = parser.parse(text: text, path: "/c.conf")
+    let binds = ConfigBuilder.build(parsed.entries).config.binds
+    #expect(binds.count == 1)
+    return (binds[0], parsed.variables)
+}
+
+private func rewriteLoaded(_ text: String, _ mods: Modifiers, _ key: String) -> Result<String, BindEditError> {
+    let l = loaded(text)
+    return rewrite(text, l.bind, mods, key, variables: l.variables)
 }
 
 @Suite struct BindLineEditorTests {
@@ -24,27 +38,84 @@ private func rewrite(_ text: String, _ b: Bind, _ mods: Modifiers, _ key: String
     }
 
     @Test func keepsTheMainModVariable() {
-        let line = "bind = $mainMod SHIFT, H, movewindow, l"
-        let b = bind(line, vars: ["mainMod": "ALT"])
-        #expect(rewrite(line, b, [.option, .shift], "j") == .success("bind = $mainMod SHIFT, J, movewindow, l"))
+        let text = "$mainMod = ALT\nbind = $mainMod SHIFT, H, movewindow, l\n"
+        #expect(rewriteLoaded(text, [.option, .shift], "j") == .success("$mainMod = ALT\nbind = $mainMod SHIFT, J, movewindow, l\n"))
     }
 
     @Test func dropsTheVariableWhenItsModifierGoes() {
-        let line = "bind = $mainMod SHIFT, H, movewindow, l"
-        let b = bind(line, vars: ["mainMod": "ALT"])
-        #expect(rewrite(line, b, [.control, .shift], "j") == .success("bind = CTRL SHIFT, J, movewindow, l"))
+        let text = "$mainMod = ALT\nbind = $mainMod SHIFT, H, movewindow, l\n"
+        #expect(rewriteLoaded(text, [.control, .shift], "j") == .success("$mainMod = ALT\nbind = CTRL SHIFT, J, movewindow, l\n"))
     }
 
     @Test func keepsTheTailOfTheLineByteForByte() {
-        let line = "bind = $mainMod, Return, exec, open -a Ghostty   # term"
-        let b = bind(line, vars: ["mainMod": "ALT"])
-        #expect(rewrite(line, b, [.option], "t") == .success("bind = $mainMod, T, exec, open -a Ghostty   # term"))
+        let text = "$mainMod = ALT\nbind = $mainMod, Return, exec, open -a Ghostty   # term\n"
+        #expect(rewriteLoaded(text, [.option], "t") == .success("$mainMod = ALT\nbind = $mainMod, T, exec, open -a Ghostty   # term\n"))
     }
 
     @Test func keepsAVariableInTheAction() {
-        let line = "bind = ALT, Return, exec, $terminal"
-        let b = bind(line, vars: ["terminal": "open -a Ghostty"])
-        #expect(rewrite(line, b, [.option], "t") == .success("bind = ALT, T, exec, $terminal"))
+        let text = "$terminal = open -a Ghostty\nbind = ALT, Return, exec, $terminal\n"
+        #expect(rewriteLoaded(text, [.option], "t") == .success("$terminal = open -a Ghostty\nbind = ALT, T, exec, $terminal\n"))
+    }
+
+    @Test func variableOverlapNeverWritesWrongKeys() {
+        let text = "$mainMod = ALT SHIFT\nbind = $mainMod SHIFT, H, movewindow, l\n"
+        #expect(rewriteLoaded(text, [.option, .control], "h") == .success("$mainMod = ALT SHIFT\nbind = CTRL ALT, H, movewindow, l\n"))
+        let doubled = "$mainMod = ALT\nbind = $mainMod ALT, H, movewindow, l\n"
+        #expect(rewriteLoaded(doubled, [.option, .shift], "h") == .success("$mainMod = ALT\nbind = $mainMod SHIFT, H, movewindow, l\n"))
+        let wide = "$mainMod = ALT SHIFT\nbind = $mainMod, H, movewindow, l\n"
+        #expect(rewriteLoaded(wide, [.option, .shift, .control], "h") == .success("$mainMod = ALT SHIFT\nbind = $mainMod CTRL, H, movewindow, l\n"))
+    }
+
+    @Test func redefinedVariableFallsBackToPlainNames() {
+        let text = "$mainMod = ALT\nbind = $mainMod, H, movewindow, l\n$mainMod = CMD\n"
+        #expect(rewriteLoaded(text, [.option, .shift], "h") == .success("$mainMod = ALT\nbind = ALT SHIFT, H, movewindow, l\n$mainMod = CMD\n"))
+    }
+
+    @Test func twoVariablesWritePlainNames() {
+        let text = "$a = CTRL\n$b = ALT\nbind = $a $b, H, movewindow, l\n"
+        #expect(rewriteLoaded(text, [.control, .option, .shift], "h") == .success("$a = CTRL\n$b = ALT\nbind = CTRL ALT SHIFT, H, movewindow, l\n"))
+    }
+
+    @Test func keepsAnEscapedHashInTheTail() {
+        let text = "bind = CTRL, A, exec, echo ## hi # note\n"
+        #expect(rewriteLoaded(text, [.command], "b") == .success("bind = CMD, B, exec, echo ## hi # note\n"))
+    }
+
+    @Test func writesAndReadsAnEmptyModsField() {
+        let text = "bind = , F1, exec, x\n"
+        #expect(rewriteLoaded(text, [.command], "f2") == .success("bind = CMD, f2, exec, x\n"))
+        let plain = "bind = CTRL, A, exec, x\n"
+        #expect(rewriteLoaded(plain, [], "a") == .success("bind = , A, exec, x\n"))
+    }
+
+    @Test func keepsADescriptionWithCommas() {
+        let text = "bindd = CTRL, A, Say, hi, exec, x\n"
+        #expect(rewriteLoaded(text, [.command], "b") == .success("bindd = CMD, B, Say, hi, exec, x\n"))
+    }
+
+    @Test func keepsMixedLineEndings() {
+        let text = "# one\r\nbind = CTRL, A, exec, x\n# three\r\n"
+        let b = bind("bind = CTRL, A, exec, x", lineNumber: 2)
+        #expect(rewrite(text, b, [.command], "b") == .success("# one\r\nbind = CMD, B, exec, x\n# three\r\n"))
+    }
+
+    @Test func refusesALineWithFewerThanTwoCommas() {
+        let b = Bind(modifiers: [.control], trigger: .key(0), flags: [], dispatcher: "exec", arguments: "", description: nil,
+                     submap: "", location: SourceLocation(file: "/c.conf", line: 1))
+        #expect(rewrite("bind = CTRL, A", b, [.command], "b") == .failure(.fieldsNotFound))
+    }
+
+    @Test func refusesAContinuedLine() {
+        let text = "bind = CTRL, A, exec, echo \\\n  more\n"
+        let b = loaded(text).bind
+        #expect(rewrite(text, b, [.command], "b") == .failure(.fieldsNotFound))
+    }
+
+    @Test func refusesALinePastTheEnd() {
+        let b = bind("bind = CTRL, A, exec, x", lineNumber: 5)
+        let r = BindLineEditor.rewrite(fileText: "bind = CTRL, A, exec, x\n", bind: b, expectedLine: "bind = CTRL, A, exec, x",
+                                       modifiers: [.command], keyCode: 0x0B, variables: [:])
+        #expect(r == .failure(.lineChanged))
     }
 
     @Test func rewritesABindeLine() {
@@ -73,7 +144,7 @@ private func rewrite(_ text: String, _ b: Bind, _ mods: Modifiers, _ key: String
     @Test func refusesAChangedLine() {
         let line = "bind = CTRL, A, exec, x"
         let r = BindLineEditor.rewrite(fileText: line, bind: bind(line), expectedLine: "bind = CTRL, A, exec, z",
-                                       modifiers: [.command], keyCode: 0x0B)
+                                       modifiers: [.command], keyCode: 0x0B, variables: [:])
         #expect(r == .failure(.lineChanged))
     }
 
@@ -95,7 +166,7 @@ private func rewrite(_ text: String, _ b: Bind, _ mods: Modifiers, _ key: String
         let b = bind("bind = CTRL, B, exec, y", file: "/keys.conf", lineNumber: 2)
         #expect(rewrite(sourced, b, [.command], "c") == .success("# keys\nbind = CMD, C, exec, y\n"))
         let other = BindLineEditor.rewrite(fileText: main, bind: b, expectedLine: "bind = CTRL, B, exec, y",
-                                           modifiers: [.command], keyCode: 0x08)
+                                           modifiers: [.command], keyCode: 0x08, variables: [:])
         #expect(other == .failure(.lineChanged))
     }
 

@@ -22,6 +22,14 @@ import Foundation
         #expect(diagnostics.map(\.description) == ["hyprland.conf:5: config option bogus:option does not exist."])
     }
 
+    @Test func carriesTheFinalVariableTable() throws {
+        let dir = try folder(["hyprland.conf": "$mainMod = ALT\nbind = $mainMod, H, movewindow, l\n$mainMod = CMD\n"])
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let (config, _) = ConfigLoader.load(path: dir + "/hyprland.conf", environment: ["HOME": dir])
+        #expect(config.variables["mainMod"] == "CMD")
+        #expect(config.variables["HOME"] == dir)
+    }
+
     @Test func warnsWhenAppsConfExistsButIsNotSourced() throws {
         let dir = try folder(["hyprland.conf": "general {\n    gaps_in = 3\n}\n", "apps.conf": ""])
         defer { try? FileManager.default.removeItem(atPath: dir) }
