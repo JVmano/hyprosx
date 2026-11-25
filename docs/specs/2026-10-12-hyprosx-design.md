@@ -379,7 +379,7 @@ HyprOSX holds the Accessibility grant, which controls every window and can drive
 
 ## 19. Build, install, permissions
 
-- `scripts/build-app.sh [--install]`: `swift build -c release`, assemble `HyprOSX.app` (Info.plist with `LSUIElement`, bundle id, version, `LSMinimumSystemVersion` 14.0), copy both executables, sign, and with `--install` copy to `~/Applications`, link `~/.local/bin/hyprctl`, and restart a running copy.
+- `scripts/build-app.sh [--install]`: `swift build -c release`, assemble `HyprOSX.app` (Info.plist with `LSUIElement`, bundle id, version, `LSMinimumSystemVersion` 26.0), copy both executables, sign, and with `--install` copy to `~/Applications`, link `~/.local/bin/hyprctl`, and restart a running copy.
 - Signing: a one-time local code-signing identity ("HyprOSX Local Signing") in the login keychain keeps the Accessibility grant across rebuilds. Creating it changes the keychain, so it runs only after the owner agrees; without it the build is signed ad hoc and macOS asks for Accessibility again after each rebuild.
 - `NOTICE` credits AeroSpace (MIT) for the ported heuristics and corner logic.
 
