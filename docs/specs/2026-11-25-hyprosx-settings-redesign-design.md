@@ -49,6 +49,7 @@ The owner wants to see every keybind in one place and change the key of any bind
 
 ## Decided by the owner
 
+- Resource budget, raised on 2026-11-25 after the build: at most 55 MB while Settings is open and at most 48 MB 10 s after it closes, measured after visiting any number of panes. The first budget (49 MB open, 45 MB closed) held for one pane per session but not for two or more (51 to 54 MB open, 47 MB closed after all three panes; `docs/perf/settings-redesign.md`).
 - Minimum macOS: 26. `Package.swift`, `Resources/Info.plist` (`LSMinimumSystemVersion`) and the main spec move from 14.0 to 26.0, and the swift-tools-version rises if `.macOS(.v26)` needs it. No `#available` fallback for older systems.
 - Window: sidebar (S-A).
 - Keybinds scope: keys only for now.
