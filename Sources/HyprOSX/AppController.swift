@@ -380,7 +380,7 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     /// The first config error or hotkey registration failure reported at `location`.
     func bindError(at location: SourceLocation) -> String? {
-        (configErrors + hotkeyDiagnostics()).first { $0.location == location && !$0.isWarning }?.message
+        (configErrors.filter { !$0.isWarning } + hotkeyDiagnostics()).first { $0.location == location }?.message
     }
 
     func setAppMode(_ mode: AppMode, bundleID: String) {
