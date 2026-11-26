@@ -23,8 +23,10 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let banner = ErrorBanner()
     private lazy var settings = SettingsWindow(makeApps: { [unowned self] in makeAppsModel() },
                                               makeKeybinds: { [unowned self] in makeKeybindsModel() },
-                                              makeGeneral: { [unowned self] in makeGeneralModel() })
+                                              makeGeneral: { [unowned self] in makeGeneralModel() },
+                                              onClose: { [unowned self] in restoreFocus() })
     private var world: World?
+    private var settingsFocus: FocusCapture?
     private var tracker: AppTracker!
     private var executor: EffectExecutor!
     private var motion: MotionEngine!
@@ -75,9 +77,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         status.onTogglePause = { [weak self] in self?.togglePause() }
         status.onErrors = { [weak self] errors in self?.banner.update(errors) }
         status.onAppMode = { [weak self] bundleID, mode in self?.setAppMode(mode, bundleID: bundleID) }
-        status.onSettings = { [weak self] in self?.settings.show(pane: nil) }
+        status.onSettings = { [weak self] in self?.showSettings(nil) }
         status.onGrantAccessibility = { [weak self] in self?.openAccessibilitySettings() }
-        status.onSystemHint = { [weak self] in self?.settings.show(pane: .general) }
+        status.onSystemHint = { [weak self] in self?.showSettings(.general) }
         status.onHintSeen = { [weak self] in
             UserDefaults.standard.set(true, forKey: Self.hintShownKey)
             self?.systemHint = false
@@ -581,6 +583,19 @@ final class AppController: NSObject, NSApplicationDelegate {
         guard let world, !paused else { return }
         world.cursor = Screens.cursor()
         execute(world.run(command).effects)
+    }
+
+    private func showSettings(_ pane: SettingsPane?) {
+        if let world, !paused, !settings.isOpen || world.focusedWindow != nil { settingsFocus = world.focusCapture() }
+        settings.show(pane: pane)
+    }
+
+    private func restoreFocus() {
+        let capture = settingsFocus
+        settingsFocus = nil
+        guard let world, !paused, NSApp.isActive else { return }
+        world.cursor = Screens.cursor()
+        execute(world.restoreFocus(to: capture))
     }
 
     private func mouseDecision(_ decision: MouseDecision) {

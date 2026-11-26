@@ -82,17 +82,22 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private let makeApps: () -> AppsModel
     private let makeKeybinds: () -> KeybindsModel
     private let makeGeneral: () -> GeneralModel
+    private let onClose: () -> Void
     private let nav = SettingsNav()
     private var window: NSWindow?
     private var titleObserver: AnyCancellable?
     private var searchItem: NSSearchToolbarItem?
     private var keybinds: KeybindsModel?
 
-    init(makeApps: @escaping () -> AppsModel, makeKeybinds: @escaping () -> KeybindsModel, makeGeneral: @escaping () -> GeneralModel) {
+    init(makeApps: @escaping () -> AppsModel, makeKeybinds: @escaping () -> KeybindsModel, makeGeneral: @escaping () -> GeneralModel,
+         onClose: @escaping () -> Void) {
+        self.onClose = onClose
         self.makeApps = makeApps
         self.makeKeybinds = makeKeybinds
         self.makeGeneral = makeGeneral
     }
+
+    var isOpen: Bool { window != nil }
 
     func show(pane: SettingsPane?) {
         if let pane { nav.pane = pane }
@@ -144,6 +149,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         titleObserver = nil
         searchItem = nil
         nav.query = ""
+        onClose()
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {

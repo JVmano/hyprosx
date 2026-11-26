@@ -1,5 +1,12 @@
 import Foundation
 
+public struct FocusCapture: Equatable, Sendable {
+    public let window: WindowID
+    public let windowWorkspace: Int
+    public let currentWorkspace: Int
+    public let monitor: Int
+}
+
 public final class World {
     public private(set) var config: Config
     public internal(set) var monitors: [MonitorInfo] = []
@@ -82,6 +89,27 @@ public final class World {
         applyChangedRules(from: old)
         refresh(Set(workspaces.keys))
         emit(.statusChanged)
+        return takeEffects()
+    }
+
+    /// Records the focused window and where it sits, for `restoreFocus(to:)` after a window of HyprOSX itself took focus.
+    public func focusCapture() -> FocusCapture? {
+        guard let id = focusedWindow, let w = windows[id], let current = currentWorkspaceID else { return nil }
+        return FocusCapture(window: id, windowWorkspace: w.workspace, currentWorkspace: current, monitor: focusedMonitor)
+    }
+
+    /// Gives focus back to the captured window. Does nothing when the user changed workspace or monitor,
+    /// or moved the window, since the capture. A captured window that is gone or suspended falls back to
+    /// the focus rules of the unchanged current workspace.
+    public func restoreFocus(to capture: FocusCapture?) -> [Effect] {
+        guard focusedWindow == nil, let c = capture, focusedMonitor == c.monitor, currentWorkspaceID == c.currentWorkspace else { return [] }
+        let captured = windows[c.window]
+        if let captured, captured.workspace != c.windowWorkspace { return [] }
+        if let captured, captured.suspended == nil {
+            focusWindow(c.window, warp: false, emitEffect: true)
+        } else if let next = focusCandidate(onWorkspace: c.currentWorkspace, near: cursor) {
+            focusWindow(next, warp: false, emitEffect: true)
+        }
         return takeEffects()
     }
 

@@ -627,4 +627,96 @@ func twoWindows(_ text: String = "") -> World {
         _ = w.handle(.focusChanged(2))
         #expect(w.focusedWindow == 1)
     }
+
+    private func focusEffect(_ effects: [Effect], _ id: WindowID) -> Bool {
+        effects.contains { if case .focus(let f) = $0 { return f == id } else { return false } }
+    }
+
+    private func settingsOpened(_ w: World) -> FocusCapture? {
+        let capture = w.focusCapture()
+        _ = w.handle(.focusChanged(nil))
+        return capture
+    }
+
+    @Test func restoreFocusGivesFocusBackToTheCapturedWindow() {
+        let w = twoWindows()
+        _ = w.run(.focusWindow(.address(1)))
+        let capture = settingsOpened(w)
+        #expect(capture?.window == 1 && w.focusedWindow == nil)
+        let effects = w.restoreFocus(to: capture)
+        #expect(w.focusedWindow == 1)
+        #expect(focusEffect(effects, 1))
+        #expect(w.restoreFocus(to: capture).isEmpty)
+    }
+
+    @Test func restoreFocusWithNothingCapturedDoesNothing() {
+        let w = world()
+        #expect(w.focusCapture() == nil)
+        #expect(w.restoreFocus(to: nil).isEmpty)
+        let two = twoWindows()
+        _ = two.handle(.focusChanged(nil))
+        #expect(two.focusCapture() == nil)
+        #expect(two.restoreFocus(to: nil).isEmpty)
+        #expect(two.focusedWindow == nil)
+    }
+
+    @Test func restoreFocusIgnoresAFocusLossThatHappenedBeforeTheCapture() {
+        let w = twoWindows()
+        _ = w.run(.focusWindow(.address(1)))
+        _ = w.handle(.focusChanged(nil))
+        #expect(w.restoreFocus(to: w.focusCapture()).isEmpty)
+        #expect(w.focusedWindow == nil)
+    }
+
+    @Test func restoreFocusDoesNothingWhenTheWorkspaceChangedWhileOpen() {
+        let w = twoWindows()
+        _ = w.run(.focusWindow(.address(1)))
+        let capture = settingsOpened(w)
+        w.switchWorkspace(2)
+        _ = w.handle(.focusChanged(nil))
+        #expect(w.restoreFocus(to: capture).isEmpty)
+        #expect(w.focusedWindow == nil)
+    }
+
+    @Test func restoreFocusDoesNothingWhenTheWindowMovedToAnotherWorkspace() {
+        let w = twoWindows()
+        _ = w.run(.focusWindow(.address(1)))
+        let capture = settingsOpened(w)
+        _ = w.run(.moveToWorkspace(.id(2), .address(1), silent: true))
+        #expect(w.windows[1]?.workspace == 2)
+        #expect(w.restoreFocus(to: capture).isEmpty)
+        #expect(w.focusedWindow == nil)
+    }
+
+    @Test func restoreFocusFallsBackOnTheSameWorkspaceWhenTheCapturedWindowClosed() {
+        let w = twoWindows()
+        _ = w.run(.focusWindow(.address(1)))
+        let capture = settingsOpened(w)
+        _ = w.handle(.windowDisappeared(1))
+        #expect(w.focusedWindow == nil)
+        let effects = w.restoreFocus(to: capture)
+        #expect(w.focusedWindow == 2)
+        #expect(focusEffect(effects, 2))
+    }
+
+    @Test func restoreFocusSkipsASuspendedCapturedWindow() {
+        let w = twoWindows()
+        _ = w.run(.focusWindow(.address(1)))
+        let capture = settingsOpened(w)
+        _ = w.handle(.windowSuspended(1, .minimized))
+        let effects = w.restoreFocus(to: capture)
+        #expect(w.focusedWindow == 2)
+        #expect(!focusEffect(effects, 1))
+    }
+
+    @Test func restoreFocusSkipsAHiddenCapturedWindow() {
+        let w = twoWindows()
+        _ = w.run(.focusWindow(.address(1)))
+        let capture = settingsOpened(w)
+        _ = w.handle(.appHidden(pid: 100, byUser: true))
+        #expect(w.windows[1]?.suspended == .appHidden)
+        let effects = w.restoreFocus(to: capture)
+        #expect(w.focusedWindow != 1)
+        #expect(!focusEffect(effects, 1))
+    }
 }
