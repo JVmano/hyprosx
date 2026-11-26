@@ -106,6 +106,7 @@ public final class World {
         let captured = windows[c.window]
         if let captured, captured.workspace != c.windowWorkspace { return [] }
         if let captured, captured.suspended == nil {
+            guard isVisible(captured.workspace) else { return [] }
             focusWindow(c.window, warp: false, emitEffect: true)
         } else if let next = focusCandidate(onWorkspace: c.currentWorkspace, near: cursor) {
             focusWindow(next, warp: false, emitEffect: true)

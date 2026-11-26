@@ -719,4 +719,19 @@ func twoWindows(_ text: String = "") -> World {
         #expect(w.focusedWindow != 1)
         #expect(!focusEffect(effects, 1))
     }
+
+    @Test func restoreFocusDoesNothingWhenTheSpecialWorkspaceOfTheWindowWasHiddenWhileOpen() {
+        let w = world()
+        _ = w.handle(.windowAppeared(snap(1)))
+        _ = w.run(.moveToWorkspace(.special("magic"), .address(1), silent: false))
+        _ = w.run(.toggleSpecialWorkspace("magic"))
+        _ = w.run(.focusWindow(.address(1)))
+        let capture = settingsOpened(w)
+        #expect(capture != nil && w.workspaces[capture!.windowWorkspace]?.isSpecial == true)
+        _ = w.run(.toggleSpecialWorkspace("magic"))
+        _ = w.handle(.focusChanged(nil))
+        #expect(w.focusedWindow == nil)
+        #expect(w.restoreFocus(to: capture).isEmpty)
+        #expect(w.focusedWindow == nil)
+    }
 }
