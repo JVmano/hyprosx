@@ -97,12 +97,15 @@ public enum BindLineEditor {
     }
 
     /// Returns `fileText` with one new bind line at the end, in the file's own line ending, or the reason it refuses.
-    /// Refuses `exec` and `execr`. A test load of the config from `mainPath`, with `fileText` standing in for that file,
+    /// Refuses a keyword that is not `bind` plus lowercase flag letters, and `exec` and `execr`. A test load of the config from `mainPath`, with `fileText` standing in for that file,
     /// must put the new line in the global submap with the given keys and action; a later open `submap` gives `.inSubmap`.
     /// `variables` is not read: the test load expands the file's own variables.
     public static func append(fileText: String, keyword: String, modifiers: Modifiers, keyCode: UInt16, dispatcher: String,
                               arguments: String, variables: [String: String], mainPath: String, environment: [String: String],
                               readFile: @escaping (String) -> String?, glob: @escaping (String) -> [String]) -> Result<String, BindEditError> {
+        guard keyword.hasPrefix("bind"), keyword.dropFirst(4).allSatisfy({ $0.isASCII && $0.isLowercase }) else {
+            return .failure(.wouldNotParse)
+        }
         guard !["exec", "execr"].contains(dispatcher.lowercased()) else { return .failure(.execRefused) }
         guard var keyText = Keysym.name(for: keyCode) else { return .failure(.wouldNotParse) }
         if keyText.count == 1 { keyText = keyText.uppercased() }

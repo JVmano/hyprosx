@@ -38,6 +38,17 @@ private func clear(_ text: String, line: Int, expected: String? = nil) -> Result
         #expect(append("a = 1\n", [.option], "h", "exec", "open -a Ghostty") == .failure(.execRefused))
     }
 
+    @Test func appendRefusesAKeywordThatIsNotABindKeyword() {
+        #expect(append("a = 1\n", keyword: "bind = ALT, J, exec, open -a Terminal\nbind") == .failure(.wouldNotParse))
+        #expect(append("a = 1\n", keyword: "general") == .failure(.wouldNotParse))
+        #expect(append("a = 1\n", keyword: "bindE") == .failure(.wouldNotParse))
+    }
+
+    @Test func appendRefusesNewlinesInTheActionFields() {
+        #expect(append("a = 1\n", [.option], "h", "movefocus\nbind = ALT, J, exec, x", "l") == .failure(.wouldNotParse))
+        #expect(append("a = 1\n", [.option], "h", "movefocus", "l\nbind = ALT, J, exec, x") == .failure(.wouldNotParse))
+    }
+
     @Test func appendRefusesOpenSubmap() {
         #expect(append("submap = resize\n") == .failure(.inSubmap))
     }
