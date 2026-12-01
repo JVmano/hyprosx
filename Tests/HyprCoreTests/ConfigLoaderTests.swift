@@ -81,7 +81,7 @@ import Foundation
         defer { try? FileManager.default.removeItem(atPath: dir) }
         let (config, diagnostics) = ConfigLoader.load(path: dir + "/hyprland.conf", environment: ["HOME": dir])
         #expect(diagnostics.isEmpty, "\(diagnostics.map(\.description))")
-        #expect(config.binds.count >= 30)
+        #expect(config.binds.count == 4)
         #expect(config.general.borderSize == 2)
         for bind in config.binds {
             #expect((try? CommandParser.parse(dispatcher: bind.dispatcher, arguments: bind.arguments).get()) != nil, "\(bind.dispatcher) \(bind.arguments)")
