@@ -29,6 +29,21 @@ import Foundation
         #expect(!KeybindCatalog.matches(action, bind("resizeactive", "-50 -50")))
     }
 
+    @Test func layoutPutsCatalogFirstThenOtherBinds() {
+        let other = bind("exec", "open -a Terminal")
+        let close1 = bind("killactive", "")
+        var close2 = bind("killactive", "")
+        close2.location.line = 2
+        let entries = KeybindCatalog.layout([other, close1, close2])
+        #expect(entries.count == KeybindCatalog.actions.count + 2)
+        let closeIndex = KeybindCatalog.actions.firstIndex { $0.dispatcher == "killactive" }!
+        let closeRows = entries.filter { $0.action == closeIndex }
+        #expect(closeRows.map { $0.bind?.location.line } == [1, 2])
+        #expect(entries.filter { $0.action != nil && $0.bind == nil }.count == KeybindCatalog.actions.count - 1)
+        #expect(entries.last?.action == nil && entries.last?.bind == other)
+        #expect(entries.prefix(KeybindCatalog.actions.count + 1).allSatisfy { $0.action != nil })
+    }
+
     @Test func defaultConfigHasFourKeyBinds() throws {
         let dir = NSTemporaryDirectory() + "hyprosx-catalog-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)

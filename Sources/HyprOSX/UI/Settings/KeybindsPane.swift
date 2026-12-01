@@ -19,21 +19,21 @@ struct KeybindsPane: View {
             }
             Table(rows, sortOrder: $sortOrder) {
                 TableColumn("Keys", value: \.keysText) { row in
-                    KeysCell(row: row, model: model, preview: model.recording == row.bind.location ? model.preview : nil,
-                             conflict: model.conflict?.row == row.bind.location ? model.conflict?.usedBy : nil,
-                             message: model.messages[row.bind.location], paused: model.paused, reduceMotion: reduceMotion)
+                    KeysCell(row: row, model: model, preview: model.recording == row.location ? model.preview : nil,
+                             conflict: model.conflict?.row == row.location ? model.conflict?.usedBy : nil,
+                             message: model.messages[row.location], paused: model.paused, reduceMotion: reduceMotion)
                         .equatable()
                 }
                 .width(min: 150, ideal: 180)
-                TableColumn("Action", value: \.action) { row in
-                    Text(row.action).lineLimit(1).help(row.action)
+                TableColumn("Action", value: \.actionText) { row in
+                    Text(row.actionText).lineLimit(1).help(row.actionText)
                 }
                 TableColumn("Submap", value: \.submap) { row in
                     Text(row.submap).foregroundStyle(.secondary)
                 }
                 .width(min: 60, ideal: 80)
                 TableColumn("Source", value: \.order) { row in
-                    Text(row.source).foregroundStyle(.secondary).lineLimit(1).help(row.bind.location.file)
+                    Text(row.source).foregroundStyle(.secondary).lineLimit(1).help(row.bind?.location.file ?? "")
                 }
                 .width(min: 80, ideal: 130)
             }
@@ -65,9 +65,16 @@ private struct KeysCell: View, Equatable {
                 keys
                 if case .readOnly(let reason) = row.editability {
                     Image(systemName: "lock").foregroundStyle(.secondary).help(reason)
+                } else if row.bind != nil, preview == nil {
+                    Button { model.clear(row) } label: { Image(systemName: "xmark.circle") }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                        .disabled(paused)
+                        .help("Clear keys")
+                        .accessibilityLabel("Clear keys")
                 }
                 if let message, message.kind == .saved {
-                    SavedMark(id: row.bind.location, model: model, reduceMotion: reduceMotion)
+                    SavedMark(id: row.location, model: model, reduceMotion: reduceMotion)
                 }
             }
             if let conflict {
@@ -90,9 +97,10 @@ private struct KeysCell: View, Equatable {
         if let preview {
             Text(preview).foregroundStyle(.tint)
         } else if row.editability == .editable {
-            Button { model.startRecording(row.bind.location) } label: { KeyCaps(keys: row.keys) }
+            Button { model.startRecording(row.location) } label: { KeyCaps(keys: row.keys) }
                 .buttonStyle(.plain)
                 .disabled(paused)
+                .accessibilityLabel(row.bind == nil ? "Add keys" : row.keysText)
                 .help(paused ? KeybindsModel.pausedText : "Click, then press the new keys")
         } else {
             KeyCaps(keys: row.keys)
@@ -138,6 +146,9 @@ private struct KeyCaps: View {
 
     var body: some View {
         HStack(spacing: 3) {
+            if keys.isEmpty {
+                RoundedRectangle(cornerRadius: 4).fill(.quaternary).frame(width: 28, height: 16)
+            }
             ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
                 Text(key)
                     .font(.system(size: 11, weight: .medium))

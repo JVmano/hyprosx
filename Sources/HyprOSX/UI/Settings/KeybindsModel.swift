@@ -7,19 +7,23 @@ struct KeybindRow: Identifiable, Equatable {
         var order: Int
     }
 
-    var bind: Bind
+    var location: SourceLocation
+    var bind: Bind?
+    var action: CatalogAction?
     var line: String?
     var keys: [String]
-    var action: String
+    var actionText: String
     var submap: String
     var source: String
     var editability: BindEditability
     var order: Int
-    var id: ID { ID(location: bind.location, order: order) }
+    var id: ID { ID(location: location, order: order) }
     var keysText: String { keys.joined(separator: " ") }
 
     var searchText: String {
-        [keysText, BindLineEditor.modifierText(bind.modifiers), keys.last ?? "", bind.dispatcher, bind.arguments].joined(separator: " ")
+        [keysText, bind.map { BindLineEditor.modifierText($0.modifiers) } ?? "", keys.last ?? "",
+         bind?.dispatcher ?? action?.dispatcher ?? "", bind?.arguments ?? action?.arguments ?? "", action?.title ?? ""]
+            .joined(separator: " ")
     }
 }
 
@@ -55,6 +59,8 @@ final class KeybindsModel: ObservableObject {
     private let suspend: () -> Void
     private let resume: () -> Void
     private let save: (Bind, String, Modifiers, UInt16) -> KeybindSaveResult
+    private let add: (CatalogAction, Modifiers, UInt16) -> KeybindSaveResult
+    private let clearBind: (Bind, String) -> KeybindSaveResult
     private let onReload: () -> Void
     private let error: (SourceLocation) -> String?
     private var monitor: Any?
@@ -63,12 +69,15 @@ final class KeybindsModel: ObservableObject {
 
     init(binds: @escaping () -> [Bind], isPaused: @escaping () -> Bool, suspend: @escaping () -> Void,
          resume: @escaping () -> Void, save: @escaping (Bind, String, Modifiers, UInt16) -> KeybindSaveResult,
+         add: @escaping (CatalogAction, Modifiers, UInt16) -> KeybindSaveResult, clear: @escaping (Bind, String) -> KeybindSaveResult,
          onReload: @escaping () -> Void, error: @escaping (SourceLocation) -> String?) {
         self.binds = binds
         self.isPaused = isPaused
         self.suspend = suspend
         self.resume = resume
         self.save = save
+        self.add = add
+        self.clearBind = clear
         self.onReload = onReload
         self.error = error
         refresh()
@@ -84,12 +93,19 @@ final class KeybindsModel: ObservableObject {
         return rows.filter { $0.searchText.localizedCaseInsensitiveContains(query) }
     }
 
-    /// Rebuilds the rows from the loaded binds, reading each file once, and cancels a recording whose row is gone.
+    /// Rebuilds the rows (catalog actions first, bound or not, then other binds), reading each file once,
+    /// and cancels a recording whose row is gone.
     func refresh() {
         paused = isPaused()
         var files: [String: [String]?] = [:]
         let all = binds().sorted { ($0.location.file, $0.location.line) < ($1.location.file, $1.location.line) }
-        rows = all.enumerated().map { index, bind in
+        rows = KeybindCatalog.layout(all).enumerated().map { index, entry in
+            let action = entry.action.map { KeybindCatalog.actions[$0] }
+            guard let bind = entry.bind else {
+                return KeybindRow(location: SourceLocation(file: "catalog", line: entry.action ?? 0), bind: nil, action: action,
+                                  line: nil, keys: [], actionText: action?.title ?? "", submap: "", source: "",
+                                  editability: .editable, order: index)
+            }
             let file = bind.location.file
             if files[file] == nil {
                 files[file] = file == "hyprctl" ? .some(nil)
@@ -98,12 +114,13 @@ final class KeybindsModel: ObservableObject {
             }
             let number = bind.location.line
             let line = files[file]!.flatMap { number >= 1 && number <= $0.count ? $0[number - 1] : nil }
-            return KeybindRow(bind: bind, line: line, keys: KeybindRules.displayKeys(modifiers: bind.modifiers, trigger: bind.trigger),
-                              action: bind.arguments.isEmpty ? bind.dispatcher : "\(bind.dispatcher) \(bind.arguments)",
+            return KeybindRow(location: bind.location, bind: bind, action: action, line: line,
+                              keys: KeybindRules.displayKeys(modifiers: bind.modifiers, trigger: bind.trigger),
+                              actionText: action?.title ?? (bind.arguments.isEmpty ? bind.dispatcher : "\(bind.dispatcher) \(bind.arguments)"),
                               submap: bind.submap, source: "\((file as NSString).lastPathComponent):\(bind.location.line)",
                               editability: BindLineEditor.editability(of: bind, lineText: line), order: index)
         }
-        let ids = Set(rows.map(\.bind.location))
+        let ids = Set(rows.map(\.location))
         if paused || recording.map({ !ids.contains($0) }) == true || conflict.map({ !ids.contains($0.row) }) == true {
             cancelRecording()
         }
@@ -137,14 +154,16 @@ final class KeybindsModel: ObservableObject {
     }
 
     func record(modifiers: Modifiers, keyCode: UInt16) {
-        guard let id = recording, let row = row(id), let line = row.line else { return cancelRecording() }
+        guard let id = recording, let row = row(id), row.bind == nil || row.line != nil else { return cancelRecording() }
         guard KeybindRules.isAllowed(modifiers: modifiers, keyCode: keyCode) else {
             messages[id] = KeybindMessage(kind: .refused, text: Self.refusedText)
             preview = Self.pressText
             return
         }
-        if modifiers == row.bind.modifiers, row.bind.trigger == .key(keyCode) { return cancelRecording() }
-        let used = KeybindRules.conflicts(for: row.bind, modifiers: modifiers, keyCode: keyCode, in: rows.map(\.bind))
+        if let bind = row.bind, modifiers == bind.modifiers, bind.trigger == .key(keyCode) { return cancelRecording() }
+        let probe = row.bind ?? Bind(modifiers: modifiers, trigger: .key(keyCode), flags: [], dispatcher: row.action?.dispatcher ?? "",
+                                     arguments: row.action?.arguments ?? "", description: nil, submap: "", location: id)
+        let used = KeybindRules.conflicts(for: probe, modifiers: modifiers, keyCode: keyCode, in: rows.compactMap(\.bind))
         if let first = used.first {
             endSession()
             recording = nil
@@ -153,13 +172,27 @@ final class KeybindsModel: ObservableObject {
             messages[id] = nil
             return
         }
-        commit(row, line: line, modifiers: modifiers, keyCode: keyCode)
+        commit(row, modifiers: modifiers, keyCode: keyCode)
     }
 
     func confirmConflict() {
-        guard let pending = conflict, let row = row(pending.row), let line = row.line else { return cancelRecording() }
+        guard let pending = conflict, let row = row(pending.row) else { return cancelRecording() }
         conflict = nil
-        commit(row, line: line, modifiers: pending.modifiers, keyCode: pending.keyCode)
+        commit(row, modifiers: pending.modifiers, keyCode: pending.keyCode)
+    }
+
+    /// Deletes the row's bind line; a refusal shows on the row.
+    func clear(_ row: KeybindRow) {
+        guard !paused, let bind = row.bind, let line = row.line, row.editability == .editable else { return }
+        cancelRecording()
+        let result = clearBind(bind, line)
+        if case .refused(let text) = result {
+            refresh()
+            messages[row.location] = KeybindMessage(kind: .refused, text: text, offersReload: text.contains("changed after the last load"))
+            return
+        }
+        messages = messages.filter { $0.key.file != bind.location.file }
+        refresh()
     }
 
     func reloadConfig() {
@@ -168,15 +201,23 @@ final class KeybindsModel: ObservableObject {
         refresh()
     }
 
-    private func commit(_ row: KeybindRow, line: String, modifiers: Modifiers, keyCode: UInt16) {
+    private func commit(_ row: KeybindRow, modifiers: Modifiers, keyCode: UInt16) {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         recording = nil
-        let result = save(row.bind, line, modifiers, keyCode)
+        let result: KeybindSaveResult
+        switch (row.bind, row.line, row.action) {
+        case let (bind?, line?, _): result = save(bind, line, modifiers, keyCode)
+        case let (nil, _, action?): result = add(action, modifiers, keyCode)
+        default: return cancelRecording()
+        }
         endSession()
         refresh()
         let warning = KeybindRules.systemShortcut(modifiers: modifiers, keyCode: keyCode)
-        let id = row.bind.location
+        let added = row.bind == nil ? rows.first {
+            $0.action == row.action && $0.bind?.modifiers == modifiers && $0.bind?.trigger == .key(keyCode)
+        } : nil
+        let id = added?.location ?? row.location
         switch result {
         case .saved:
             bounce = id
@@ -205,7 +246,7 @@ final class KeybindsModel: ObservableObject {
     }
 
     private func row(_ id: SourceLocation) -> KeybindRow? {
-        rows.first { $0.bind.location == id }
+        rows.first { $0.location == id }
     }
 
     private func handle(_ event: NSEvent) {

@@ -381,6 +381,67 @@ final class AppController: NSObject, NSApplicationDelegate {
         return .savedButMissing("Saved, but a later line removes this bind" + line)
     }
 
+    /// Appends one bind line for `action` to the end of the main config file, reloads and checks that the bind loaded.
+    func addBind(_ action: CatalogAction, modifiers: Modifiers, keyCode: UInt16) -> KeybindSaveResult {
+        guard let world, !paused else { return .refused("Resume HyprOSX to change keys") }
+        let file = configStore.path
+        guard configStore.isUnchanged(file) else { return .refused("The file changed after the last load. Reload the config first.") }
+        let text: String
+        do {
+            text = try String(contentsOf: URL(fileURLWithPath: file).resolvingSymlinksInPath(), encoding: .utf8)
+        } catch {
+            return .refused(error.localizedDescription)
+        }
+        let appended = BindLineEditor.append(fileText: text, keyword: action.keyword, modifiers: modifiers, keyCode: keyCode,
+                                             dispatcher: action.dispatcher, arguments: action.arguments,
+                                             variables: world.config.variables, mainPath: file, environment: configStore.environment,
+                                             readFile: { try? String(contentsOfFile: $0, encoding: .utf8) }, glob: ConfigLoader.expandGlob)
+        let result: String
+        switch appended {
+        case .success(let value): result = value
+        case .failure(.execRefused): return .refused("HyprOSX does not add exec binds; edit the file.")
+        case .failure(.inSubmap): return .refused("The config ends inside a submap; edit the file.")
+        case .failure: return .refused("The new line would not mean the same bind; edit the file.")
+        }
+        do {
+            try KeybindsFile.write(result, to: file)
+        } catch {
+            return .refused(error.localizedDescription)
+        }
+        reloadConfig(manual: true)
+        let present = loadedBinds.contains {
+            KeybindCatalog.matches(action, $0) && $0.modifiers == modifiers && $0.trigger == .key(keyCode)
+        }
+        return present ? .saved : .savedButMissing("Saved, but the new bind did not load")
+    }
+
+    /// Deletes the bind's own config line and reloads.
+    func clearBind(_ bind: Bind, expectedLine: String) -> KeybindSaveResult {
+        guard world != nil, !paused else { return .refused("Resume HyprOSX to change keys") }
+        let file = bind.location.file
+        guard file != "hyprctl" else { return .refused("This bind was set over hyprctl and has no line to clear.") }
+        guard configStore.isUnchanged(file) else { return .refused("The file changed after the last load. Reload the config first.") }
+        let text: String
+        do {
+            text = try String(contentsOf: URL(fileURLWithPath: file).resolvingSymlinksInPath(), encoding: .utf8)
+        } catch {
+            return .refused(error.localizedDescription)
+        }
+        let result: String
+        switch BindLineEditor.clear(fileText: text, bind: bind, expectedLine: expectedLine) {
+        case .success(let value): result = value
+        case .failure(.lineChanged): return .refused("The line changed after the last load. Reload the config first.")
+        case .failure: return .refused("HyprOSX cannot clear this line; edit the file.")
+        }
+        do {
+            try KeybindsFile.write(result, to: file)
+        } catch {
+            return .refused(error.localizedDescription)
+        }
+        reloadConfig(manual: true)
+        return .saved
+    }
+
     /// The first config error or hotkey registration failure reported at `location`.
     func bindError(at location: SourceLocation) -> String? {
         (configErrors.filter { !$0.isWarning } + hotkeyDiagnostics()).first { $0.location == location }?.message
@@ -440,6 +501,12 @@ final class AppController: NSObject, NSApplicationDelegate {
             resume: { [weak self] in self?.resumeHotkeys() },
             save: { [weak self] bind, line, modifiers, keyCode in
                 self?.updateBind(bind, expectedLine: line, modifiers: modifiers, keyCode: keyCode) ?? .refused("HyprOSX is not running")
+            },
+            add: { [weak self] action, modifiers, keyCode in
+                self?.addBind(action, modifiers: modifiers, keyCode: keyCode) ?? .refused("HyprOSX is not running")
+            },
+            clear: { [weak self] bind, line in
+                self?.clearBind(bind, expectedLine: line) ?? .refused("HyprOSX is not running")
             },
             onReload: { [weak self] in self?.reloadConfig() },
             error: { [weak self] in self?.bindError(at: $0) }

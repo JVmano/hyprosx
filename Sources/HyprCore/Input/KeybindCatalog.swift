@@ -58,6 +58,20 @@ public enum KeybindCatalog {
         action.dispatcher == bind.dispatcher && collapse(action.arguments) == collapse(bind.arguments)
     }
 
+    /// The Keybinds pane order: for each action in catalog order its matching binds, or one entry with no bind;
+    /// then every bind that matches no action. Binds keep their input order.
+    public static func layout(_ binds: [Bind]) -> [(action: Int?, bind: Bind?)] {
+        var used = Set<Int>()
+        var result: [(action: Int?, bind: Bind?)] = []
+        for (index, action) in actions.enumerated() {
+            let matching = binds.indices.filter { !used.contains($0) && matches(action, binds[$0]) }
+            used.formUnion(matching)
+            result += matching.isEmpty ? [(index, nil)] : matching.map { (index, binds[$0]) }
+        }
+        result += binds.indices.filter { !used.contains($0) }.map { (nil, binds[$0]) }
+        return result
+    }
+
     private static func collapse(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
