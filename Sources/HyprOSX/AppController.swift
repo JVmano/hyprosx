@@ -365,7 +365,8 @@ final class AppController: NSObject, NSApplicationDelegate {
         case .success(let value): result = value
         case .failure(.lineChanged): return .refused("The line changed after the last load. Reload the config first.")
         case .failure(.fieldsNotFound): return .refused("This line has no keys HyprOSX can change; edit the file.")
-        case .failure(.wouldNotParse): return .refused("The new line would not mean the same bind; edit the file.")
+        case .failure(.wouldNotParse), .failure(.execRefused), .failure(.inSubmap):
+            return .refused("The new line would not mean the same bind; edit the file.")
         case .failure(.sameKeys): return .refused("These are already the keys of this bind.")
         }
         do {

@@ -6,7 +6,7 @@ public enum BindEditability: Equatable, Sendable {
 }
 
 public enum BindEditError: Error, Equatable, Sendable {
-    case lineChanged, fieldsNotFound, wouldNotParse, sameKeys
+    case lineChanged, fieldsNotFound, wouldNotParse, sameKeys, execRefused, inSubmap
 }
 
 public struct BindRewrite: Equatable, Sendable {
@@ -94,6 +94,50 @@ public enum BindLineEditor {
             return mods == modifiers && trigger == .key(keyCode)
         }?.location
         return .success(BindRewrite(text: text, removedBy: removedBy))
+    }
+
+    /// Returns `fileText` with one new bind line at the end, in the file's own line ending, or the reason it refuses.
+    /// Refuses `exec` and `execr`. A test load of the config from `mainPath`, with `fileText` standing in for that file,
+    /// must put the new line in the global submap with the given keys and action; a later open `submap` gives `.inSubmap`.
+    /// `variables` is not read: the test load expands the file's own variables.
+    public static func append(fileText: String, keyword: String, modifiers: Modifiers, keyCode: UInt16, dispatcher: String,
+                              arguments: String, variables: [String: String], mainPath: String, environment: [String: String],
+                              readFile: @escaping (String) -> String?, glob: @escaping (String) -> [String]) -> Result<String, BindEditError> {
+        guard !["exec", "execr"].contains(dispatcher.lowercased()) else { return .failure(.execRefused) }
+        guard var keyText = Keysym.name(for: keyCode) else { return .failure(.wouldNotParse) }
+        if keyText.count == 1 { keyText = keyText.uppercased() }
+        let ending = fileText.first { $0 == "\n" || $0 == "\r\n" } == "\r\n" ? "\r\n" : "\n"
+        var text = fileText
+        if let last = text.last, last != "\n", last != "\r\n" { text += ending }
+        text += "\(keyword) = \(modifierText(modifiers)), \(keyText), \(dispatcher),\(arguments.isEmpty ? "" : " " + arguments)" + ending
+        let location = SourceLocation(file: mainPath, line: lineRanges(text).count)
+        let entries = HyprlangParser(environment: environment, readFile: { $0 == mainPath ? text : readFile($0) }, glob: glob)
+            .parse(path: mainPath).entries
+        guard let bind = ConfigBuilder.build(entries).config.binds.first(where: { $0.location == location }) else {
+            return .failure(.wouldNotParse)
+        }
+        guard bind.submap.isEmpty else { return .failure(.inSubmap) }
+        guard bind.modifiers == modifiers, bind.trigger == .key(keyCode), bind.dispatcher == dispatcher,
+              bind.arguments == arguments else { return .failure(.wouldNotParse) }
+        return .success(text)
+    }
+
+    /// Returns `fileText` without the bind's line and that line's own ending, or the reason it refuses.
+    /// A last line with no ending leaves the previous line's ending in place.
+    public static func clear(fileText: String, bind: Bind, expectedLine: String) -> Result<String, BindEditError> {
+        let ranges = lineRanges(fileText)
+        let number = bind.location.line
+        guard number >= 1, number <= ranges.count else { return .failure(.lineChanged) }
+        let range = ranges[number - 1]
+        let line = String(fileText[range])
+        guard line == expectedLine else { return .failure(.lineChanged) }
+        guard !continues(line), fields(line) != nil, number == 1 || !continues(String(fileText[ranges[number - 2]])) else {
+            return .failure(.fieldsNotFound)
+        }
+        let end = range.upperBound < fileText.endIndex ? fileText.index(after: range.upperBound) : range.upperBound
+        var out = fileText
+        out.removeSubrange(range.lowerBound..<end)
+        return .success(out)
     }
 
     /// Modifier names in the canonical order `CTRL ALT CMD SHIFT FN`, separated by spaces.
