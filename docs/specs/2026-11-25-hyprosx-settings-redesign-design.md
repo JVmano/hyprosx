@@ -17,7 +17,7 @@ The owner wants to see every keybind in one place and change the key of any bind
 ## Non-goals
 
 - No change of a bind's action, flags (`bind` vs `binde` and so on) or submap from the tab.
-- No new binds and no bind deletion from the tab.
+- No new binds and no bind deletion from the tab. Replaced on 2026-12-01 by `docs/specs/2026-12-01-hyprosx-keybind-catalog-design.md`.
 - No change to mouse binds (`bindm`, `mouse:272`) or scroll binds (`mouse_down`, `mouse_up`) from the tab. They show in the list as read-only.
 
 ## Anti-goals
