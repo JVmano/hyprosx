@@ -44,6 +44,24 @@ import Foundation
         #expect(entries.prefix(KeybindCatalog.actions.count + 1).allSatisfy { $0.action != nil })
     }
 
+    @Test func layoutOffersAKeyForAnActionBoundOnlyByScroll() throws {
+        var scroll = bind("workspace", "e+1")
+        scroll.trigger = .scroll(.down)
+        let index = try #require(KeybindCatalog.actions.firstIndex { $0.dispatcher == "workspace" && $0.arguments == "e+1" })
+        let rows = KeybindCatalog.layout([scroll]).filter { $0.action == index }
+        #expect(rows.count == 2)
+        #expect(rows.first?.bind == scroll && rows.last?.bind == nil)
+    }
+
+    @Test func layoutOffersAKeyForAnActionBoundOnlyInASubmap() throws {
+        var inSubmap = bind("killactive", "")
+        inSubmap.submap = "resize"
+        let index = try #require(KeybindCatalog.actions.firstIndex { $0.dispatcher == "killactive" })
+        let rows = KeybindCatalog.layout([inSubmap]).filter { $0.action == index }
+        #expect(rows.count == 2)
+        #expect(rows.first?.bind == inSubmap && rows.last?.bind == nil)
+    }
+
     @Test func defaultConfigHasFourKeyBinds() throws {
         let dir = NSTemporaryDirectory() + "hyprosx-catalog-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
