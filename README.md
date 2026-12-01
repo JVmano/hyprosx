@@ -26,7 +26,7 @@ Optional: `scripts/make-signing-identity.sh` creates a local signing identity, s
 
 ## Keybinds
 
-HyprOSX ships with four keyboard binds. `⌃` is Control and `⌘` is Command. Every other action gets its keys in Settings > Keybinds.
+HyprOSX ships with four keyboard binds. `⌃` is Control and `⌘` is Command. Every other action gets its keys in Settings > Keybinds. The three mouse binds in the table come from `config/owner/hyprland.conf`, which step 1 above copies.
 
 | Keys | Action |
 |---|---|

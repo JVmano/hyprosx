@@ -57,6 +57,10 @@ private func clear(_ text: String, line: Int, expected: String? = nil) -> Result
         #expect(append("a = 1\n", [.option], "h", "togglefloating", "") == .success("a = 1\nbind = ALT, H, togglefloating,\n"))
     }
 
+    @Test func appendRefusesAFileEndingInAContinuedLine() {
+        #expect(append("a = 1 \\\n") == .failure(.wouldNotParse))
+    }
+
     @Test func appendToEmptyFile() {
         #expect(append("") == .success("bind = ALT, H, movefocus, l\n"))
     }
