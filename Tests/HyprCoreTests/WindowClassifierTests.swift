@@ -43,6 +43,7 @@ struct FakeWindow: WindowAttributeReader {
         let noFullscreen = FakeWindow(buttons: [.close: true, .fullscreen: false, .zoom: true, .minimize: true])
         #expect(classify(noFullscreen, "com.apple.calculator") == .dialog)
         #expect(classify(noFullscreen, "net.kovidgoyal.kitty") == .normal)
+        #expect(classify(FakeWindow(buttons: [:]), "com.superlogical.rex") == .normal)
     }
 
     @Test func firefoxFamilyPictureInPictureFloats() {

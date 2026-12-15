@@ -36,6 +36,27 @@ func ipc(_ raw: String, _ world: World, errors: [String] = []) -> IPCReply {
         #expect(Set(fresh.workspaces[1]?.tiledIDs ?? []) == [1, 7])
     }
 
+    @Test func restoreTakesTheDialogFlagFromTheLiveWindow() {
+        let w = world()
+        _ = w.handle(.windowAppeared(snap(1)))
+        _ = w.handle(.windowAppeared(snap(2, pid: 200, kind: .dialog)))
+        #expect(w.windows[2]?.isFloating == true)
+        let saved = w.snapshot()
+        let fresh = world()
+        _ = fresh.restore(saved, alive: [snap(1), snap(2, pid: 200)])
+        #expect(fresh.windows[2]?.isModal == false)
+        #expect(fresh.windows[2]?.isFloating == false)
+        #expect(Set(fresh.workspaces[1]?.tiledIDs ?? []) == [1, 2])
+    }
+
+    @Test func restoreKeepsAHandFloatedWindowWhoseKindDidNotChange() {
+        let w = threeWindows()
+        _ = w.run(.floating(.toggle, .address(2)))
+        let fresh = world()
+        _ = fresh.restore(w.snapshot(), alive: [snap(1), snap(2, pid: 200), snap(3, pid: 300)])
+        #expect(fresh.windows[2]?.isFloating == true)
+    }
+
     @Test func restoreDropsAWindowWhoseBundleChanged() {
         let saved = threeWindows().snapshot()
         let fresh = world()

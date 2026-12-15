@@ -24,7 +24,7 @@ public enum WindowClassifier {
     static let fullscreenButtonOptional: Set<String> = [
         "org.gimp.gimp-2.10", "com.google.Chrome", "com.apple.ActivityMonitor", "org.alacritty", "net.kovidgoyal.kitty",
         "com.github.wez.wezterm", "org.qutebrowser.qutebrowser", "com.googlecode.iterm2", "org.gnu.Emacs",
-        "com.microsoft.VSCode", "com.vscodium", "com.valvesoftware.steam.helper",
+        "com.microsoft.VSCode", "com.vscodium", "com.valvesoftware.steam.helper", "com.superlogical.rex",
     ]
 
     public static func classify(_ w: WindowAttributeReader, bundleID: String?, isAccessoryApp: Bool, windowLevel: Int?) -> WindowClassification {

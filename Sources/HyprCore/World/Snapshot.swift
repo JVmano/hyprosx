@@ -99,9 +99,14 @@ extension World {
 
         func inRange(_ values: Double...) -> Bool { values.allSatisfy { $0.isFinite && abs($0) <= World.extent } }
         var kept: [WindowID: ManagedWindow] = [:]
+        var reclassified: [WindowID] = []
         for var w in snap.windows {
             guard kept[w.id] == nil, let l = live[w.id], l.bundleID == w.bundleID, savedIDs.contains(w.workspace) else { continue }
             w.pid = l.pid
+            if w.isModal != (l.kind == .dialog) {
+                w.isModal = l.kind == .dialog
+                reclassified.append(w.id)
+            }
             w.appName = l.appName
             w.title = l.title
             if w.initialTitle.isEmpty { w.initialTitle = l.title }
@@ -143,6 +148,9 @@ extension World {
         }
         if let f = snap.focusedWindow, kept[f] != nil { focusWindow(f, warp: false, emitEffect: false) }
         for s in alive where windows[s.id] == nil { addWindow(s) }
+        for id in reclassified {
+            if let w = windows[id] { setFloating(id, staticOutcome(for: w).floating ?? w.isModal) }
+        }
         for id in workspaces.keys.sorted() { destroyIfUnused(id) }
         setMonitors(monitors)
         effects = effects.map { effect in
