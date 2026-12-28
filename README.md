@@ -14,7 +14,7 @@ Requirements: macOS 26 or later and Xcode (Swift 6.2 or later toolchain).
 scripts/build-app.sh --install
 ```
 
-This builds `~/Applications/HyprOSX.app` and links the `hyprctl` CLI to `~/.local/bin/hyprctl`.
+This builds `~/Applications/HyprOSX.app` and links the `hyprctl` CLI to `~/.local/bin/hyprctl`. Add `--dmg` to also write a drag-to-Applications installer to `.build/HyprOSX-<version>.dmg`. The DMG is not notarized, so on another Mac you open the app once with Control-click, then Open.
 
 1. Copy a config: `mkdir -p ~/.config/hyprosx && cp config/owner/*.conf ~/.config/hyprosx/`
 2. Open `~/Applications/HyprOSX.app` and grant Accessibility access when macOS asks.

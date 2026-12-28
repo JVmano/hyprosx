@@ -7,11 +7,14 @@ if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]
 fi
 
 install=false
-if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--install" ) ]]; then
-    print -u2 "usage: ${0:t} [--install]"
-    exit 2
-fi
-[[ "${1:-}" == "--install" ]] && install=true
+dmg=false
+for arg in "$@"; do
+    case $arg in
+        --install) install=true ;;
+        --dmg) dmg=true ;;
+        *) print -u2 "usage: ${0:t} [--install] [--dmg]"; exit 2 ;;
+    esac
+done
 
 swift build -c release --product HyprOSX
 swift build -c release --product hyprctl
@@ -34,6 +37,18 @@ codesign --force --sign "$sign" --identifier dev.hyprosx.hyprctl "$app/Contents/
 codesign --force --sign "$sign" --identifier dev.hyprosx.HyprOSX "$app"
 codesign --verify --strict "$app"
 print "built $app (signature: $sign)"
+
+if $dmg; then
+    version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
+    out=".build/HyprOSX-$version.dmg"
+    stage="$(mktemp -d)"
+    cp -R "$app" "$stage/"
+    ln -s /Applications "$stage/Applications"
+    rm -f "$out"
+    hdiutil create -volname "HyprOSX $version" -srcfolder "$stage" -fs APFS -format ULFO -quiet "$out"
+    rm -r "$stage"
+    print "built $out"
+fi
 
 if $install; then
     dest="$HOME/Applications/HyprOSX.app"
